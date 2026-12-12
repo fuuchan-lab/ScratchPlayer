@@ -1,0 +1,18 @@
+node_modules
+dist
+*.local
+*.log
+.DS_Store
+# node_modules から毎回コピーする Scratch 実行部品（scripts/copy-vendor.mjs）
+public/vendor
+
+# Android (TWA) package: build outputs and signing keys never go to Git
+android/.gradle/
+android/build/
+android/app/build/
+android/*.aab
+android/*.apk
+android/*.idsig
+android/local.properties
+*.keystore
+*.jks

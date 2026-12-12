@@ -1,0 +1,177 @@
+/**
+ * 作品が使っているキーを調べて、画面に出すボタンを決める。
+ * キーの名前は Scratch のブロックと同じ（'space'、'up arrow'、'a'、'1'、'enter' など）。
+ */
+
+export interface DetectedKeys {
+  keys: Set<string>
+  /** キーを変数などで指定していて、全部は分からなかった（または中身を読めなかった） */
+  unknown: boolean
+}
+
+export type PadKind = 'arrows' | 'wasd'
+
+/** 画面のボタンの割り当て */
+export interface Layout {
+  /** 十字キーが送るキー */
+  pad: PadKind
+  /** A・B ボタンが送るキー */
+  a: string
+  b: string
+  /** そのほかに作品が使うキー（小さいボタンで並べる） */
+  extras: string[]
+}
+
+/** 作品ごとの指定（空なら自動） */
+export interface PadOptions {
+  padMode?: 'auto' | PadKind
+  keyA?: string
+  keyB?: string
+  extra?: string
+}
+
+export const PAD_KEYS: Record<PadKind, { up: string; down: string; left: string; right: string }> = {
+  arrows: { up: 'up arrow', down: 'down arrow', left: 'left arrow', right: 'right arrow' },
+  wasd: { up: 'w', down: 's', left: 'a', right: 'd' },
+}
+
+const ARROWS = ['up arrow', 'down arrow', 'left arrow', 'right arrow']
+
+function normalize(key: unknown): string | null {
+  if (typeof key !== 'string' || key === '') return null
+  return key.length === 1 ? key.toLowerCase() : key
+}
+
+/** Scratch 3（project.json） */
+function scanSb3(project: { targets: unknown[] }, out: DetectedKeys) {
+  for (const target of project.targets) {
+    const blocks = (target as { blocks?: Record<string, unknown> }).blocks
+    if (!blocks || typeof blocks !== 'object') continue
+    for (const raw of Object.values(blocks)) {
+      const block = raw as { opcode?: string; fields?: Record<string, unknown[]>; inputs?: Record<string, unknown[]> }
+      if (!block || typeof block !== 'object') continue
+      if (block.opcode === 'event_whenkeypressed' || block.opcode === 'sensing_keyoptions') {
+        const key = normalize(block.fields?.KEY_OPTION?.[0])
+        if (key) out.keys.add(key)
+      } else if (block.opcode === 'sensing_keypressed') {
+        // 1 = メニューをそのまま使っている。それ以外は変数などが入っていて、どのキーか分からない
+        if (block.inputs?.KEY_OPTION?.[0] !== 1) out.unknown = true
+      }
+    }
+  }
+}
+
+/** Scratch 2（scripts が入れ子の配列） */
+function scanSb2(node: unknown, out: DetectedKeys) {
+  if (Array.isArray(node)) {
+    if (node[0] === 'whenKeyPressed' || node[0] === 'keyPressed:') {
+      const key = normalize(node[1])
+      if (key) out.keys.add(key)
+      else out.unknown = true
+    }
+    for (const child of node) scanSb2(child, out)
+  } else if (node && typeof node === 'object') {
+    for (const child of Object.values(node)) scanSb2(child, out)
+  }
+}
+
+export function detectKeys(data: ArrayBuffer | Uint8Array): DetectedKeys {
+  const out: DetectedKeys = { keys: new Set(), unknown: false }
+  let project: unknown
+  try {
+    project = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data))
+  } catch {
+    // 古い形式（圧縮ファイルなど）は中身を読めない
+    out.unknown = true
+    return out
+  }
+  if (project && typeof project === 'object' && Array.isArray((project as { targets?: unknown }).targets)) {
+    scanSb3(project as { targets: unknown[] }, out)
+  } else {
+    scanSb2(project, out)
+  }
+  return out
+}
+
+/** 「z x 1」「space, enter」のような追加キーの指定を読む */
+export function parseExtraKeys(text: string): string[] {
+  const out: string[] = []
+  for (const token of text.toLowerCase().split(/[\s,、　]+/)) {
+    if (token === 'space' || token === 'enter') out.push(token)
+    else if (/^[a-z0-9]+$/.test(token)) out.push(...token)
+  }
+  return [...new Set(out)]
+}
+
+/** 「z」「space」のような 1 つのキーの指定を読む。読めなければ null */
+export function parseKeyName(text: string): string | null {
+  return parseExtraKeys(text)[0] ?? null
+}
+
+/** 並べる順。数字 → 文字 → Enter */
+function extraOrder(key: string): number {
+  if (key === 'enter') return 2
+  if (/^[a-z]$/.test(key)) return 1
+  return 0
+}
+
+/** A・B に割り当てる時に、先に選ぶキー（アクションによく使われる順） */
+const AB_PREFERRED = ['z', 'x', 'a', 'b', 'c', 'v', 'enter']
+
+export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layout {
+  const keys = new Set(detected.keys)
+  keys.delete('any')
+
+  // 十字キー: 矢印が基本。WASD（左右の a・d と、上下のどちらか）だけを使う作品では WASD を送る
+  const wasdUsed = keys.has('a') && keys.has('d') && (keys.has('w') || keys.has('s'))
+  const arrowsUsed = ARROWS.some((k) => keys.has(k))
+  const pad: PadKind =
+    opts.padMode && opts.padMode !== 'auto' ? opts.padMode : wasdUsed && !arrowsUsed ? 'wasd' : 'arrows'
+
+  // 十字キー・スペース（専用のボタンがある）を除いた残りが、A・B と小さいボタンの候補
+  // 矢印と WASD の両方を使う作品は、たいてい「どちらでも動ける」なので、WASD も十字キーの分として扱う
+  const taken = new Set<string>(['space', ...ARROWS, ...Object.values(PAD_KEYS[pad])])
+  if (wasdUsed) for (const k of Object.values(PAD_KEYS.wasd)) taken.add(k)
+  const rest = [...keys].filter((k) => !taken.has(k))
+  const rank = (k: string) => {
+    const i = AB_PREFERRED.indexOf(k)
+    return i < 0 ? AB_PREFERRED.length : i
+  }
+  const candidates = [...rest].sort((x, y) => rank(x) - rank(y) || extraOrder(x) - extraOrder(y) || (x < y ? -1 : 1))
+  // 作品が使うキーで足りない時の既定
+  for (const k of ['a', 'b', 'z', 'x']) if (!taken.has(k) && !candidates.includes(k)) candidates.push(k)
+
+  const a = parseKeyName(opts.keyA ?? '') ?? candidates[0]
+  const b = parseKeyName(opts.keyB ?? '') ?? candidates.find((k) => k !== a)!
+
+  const extras = [...new Set([...rest, ...parseExtraKeys(opts.extra ?? '')])]
+    .filter((k) => k !== a && k !== b && k !== 'space')
+    .sort((x, y) => extraOrder(x) - extraOrder(y) || (x < y ? -1 : x > y ? 1 : 0))
+  return { pad, a, b, extras }
+}
+
+/** Scratch のキー名を、ブラウザーのキーイベントの形にする */
+export function toDomKey(key: string): { key: string; keyCode: number } {
+  switch (key) {
+    case 'space':
+      return { key: ' ', keyCode: 32 }
+    case 'enter':
+      return { key: 'Enter', keyCode: 13 }
+    case 'left arrow':
+      return { key: 'ArrowLeft', keyCode: 37 }
+    case 'up arrow':
+      return { key: 'ArrowUp', keyCode: 38 }
+    case 'right arrow':
+      return { key: 'ArrowRight', keyCode: 39 }
+    case 'down arrow':
+      return { key: 'ArrowDown', keyCode: 40 }
+    default:
+      return { key, keyCode: key.toUpperCase().charCodeAt(0) }
+  }
+}
+
+export function keyLabel(key: string): string {
+  if (key === 'space') return 'SPACE'
+  if (key === 'enter') return '⏎'
+  return key.toUpperCase()
+}

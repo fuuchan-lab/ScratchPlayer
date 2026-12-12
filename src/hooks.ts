@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  clearToken,
+  downloadText,
+  ensureFolder,
+  fetchUserInfo,
+  findFile,
+  getAccessToken,
+  hasSession,
+  restoreStoredToken,
+  setSession,
+  signOutDrive,
+  uploadJson,
+} from './drive'
+import { mergeFavorites, sameFavorites, toggleFavorite, type Favorite, type ProjectRef } from './favorites'
+
+export interface Account {
+  name: string | null
+  avatarUrl: string | null
+}
+
+const ACCOUNT_KEY = 'scratchplayer:account'
+const FAVORITES_KEY = 'scratchplayer:favorites'
+const FAVORITES_FILE = 'favorites.json'
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key: string, value: unknown) {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // 保存できなくても動かす
+  }
+}
+
+// 起動時の復元は 1 回だけ
+let restoreStarted = false
+
+/** Google ログイン。前回ログインしていれば、開いた時に無言で復元する */
+export function useGoogleAuth() {
+  const [account, setAccount] = useState<Account | null>(null)
+  const [connecting, setConnecting] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  const connect = useCallback(async (restoring: boolean) => {
+    setConnecting(true)
+    setFailed(false)
+    try {
+      if (restoring) {
+        // 前回のトークンが有効ならそれを使う（サードパーティ Cookie を止めるブラウザでは、無言の再取得が失敗するため）
+        if (!restoreStoredToken()) await getAccessToken(false)
+      } else {
+        await getAccessToken(true)
+      }
+      await ensureFolder()
+      const info = await fetchUserInfo()
+      setSession(true)
+      const next = { name: info.name, avatarUrl: info.picture }
+      writeJson(ACCOUNT_KEY, next)
+      setAccount(next)
+    } catch (e) {
+      // 電波がないだけなら、ログインを取り消さない（お気に入りは端末の中の分を使う）
+      if (restoring && (e instanceof TypeError || navigator.onLine === false)) return
+      console.error('[login]', e)
+      setAccount(null)
+      setSession(false)
+      clearToken()
+      if (!restoring) setFailed(true)
+    } finally {
+      setConnecting(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (restoreStarted) return
+    restoreStarted = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (hasSession()) void connect(true)
+  }, [connect])
+
+  const login = useCallback(() => void connect(false), [connect])
+  const signOut = useCallback(() => {
+    signOutDrive()
+    writeJson(ACCOUNT_KEY, null)
+    setAccount(null)
+  }, [])
+
+  return { account, connecting, failed, login, signOut }
+}
+
+/**
+ * お気に入り。いつも端末の中に持ち、ログイン中は Google ドライブの ScratchPlayer/favorites.json と合わせる。
+ * ログインした時（開いた時）に、ドライブの一覧と突き合わせる。変えるたびにドライブへ保存する。
+ */
+export function useFavorites(loggedIn: boolean) {
+  const [list, setList] = useState<Favorite[]>(() => {
+    const saved = readJson<Favorite[]>(FAVORITES_KEY, [])
+    return Array.isArray(saved) ? mergeFavorites(saved, []) : []
+  })
+  /** ドライブと通信している（砂時計を出す） */
+  const [syncing, setSyncing] = useState(false)
+  const [syncFailed, setSyncFailed] = useState(false)
+  const listRef = useRef(list)
+  const fileId = useRef<string | null>(null)
+  const busy = useRef(false)
+  const dirty = useRef(false)
+
+  const apply = useCallback((next: Favorite[]) => {
+    listRef.current = next
+    setList(next)
+    writeJson(FAVORITES_KEY, next)
+  }, [])
+
+  /** 続けて何度も変えても、保存は 1 つずつ順に行う */
+  const run = useCallback(async (task: () => Promise<void>) => {
+    if (busy.current) {
+      dirty.current = true
+      return
+    }
+    busy.current = true
+    setSyncing(true)
+    setSyncFailed(false)
+    try {
+      await task()
+      while (dirty.current) {
+        dirty.current = false
+        fileId.current = await uploadJson({
+          id: fileId.current,
+          name: FAVORITES_FILE,
+          parentId: await ensureFolder(),
+          value: { version: 1, items: listRef.current },
+        })
+      }
+    } catch (e) {
+      console.error('[favorites]', e)
+      setSyncFailed(true)
+    } finally {
+      busy.current = false
+      setSyncing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!loggedIn) {
+      fileId.current = null
+      return
+    }
+    void run(async () => {
+      const folderId = await ensureFolder()
+      fileId.current = await findFile(folderId, FAVORITES_FILE)
+      let remote: Favorite[] = []
+      if (fileId.current) {
+        const parsed = JSON.parse(await downloadText(fileId.current)) as { items?: Favorite[] }
+        if (Array.isArray(parsed.items)) remote = parsed.items
+      }
+      const merged = mergeFavorites(listRef.current, remote)
+      apply(merged)
+      if (!sameFavorites(merged, remote)) dirty.current = true
+    })
+  }, [loggedIn, run, apply])
+
+  const toggle = useCallback(
+    (project: ProjectRef) => {
+      apply(toggleFavorite(listRef.current, project, Date.now()))
+      if (!loggedIn) return
+      dirty.current = true
+      if (!busy.current) void run(async () => {})
+    },
+    [apply, loggedIn, run],
+  )
+
+  return { list, syncing, syncFailed, toggle }
+}
