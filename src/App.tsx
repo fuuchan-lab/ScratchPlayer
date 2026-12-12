@@ -262,7 +262,7 @@ export function App({ id }: { id: string | null }) {
           {cursor && <span className="cursor" style={{ left: cursor.x, top: cursor.y }} />}
           {phase.name === 'idle' && (
             <div className="overlay overlay-idle">
-              <img src="./icon.svg" alt="" width="64" height="64" />
+              <img src="./icon-192.png" alt="" width="72" height="72" />
               <p>{t('welcome')}</p>
               <p className="overlay-hint">{t('welcomeHint')}</p>
             </div>
