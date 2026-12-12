@@ -34,18 +34,6 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // privacy.html と /.well-known/（Android アプリとの結び付けの assetlinks.json）は、アプリ（SPA）の画面ではない。指定しないと、オフライン対応の仕組みがアプリの画面を返してしまう
         navigateFallbackDenylist: [/\/privacy\.html(\?.*)?$/, /\/\.well-known\//],
-        runtimeCaching: [
-          {
-            // 作品の絵と音。名前が中身から決まっていて変わらないので、一度読んだら端末に置いておく
-            urlPattern: /^https:\/\/assets\.scratch\.mit\.edu\/internalapi\/asset\//,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'scratch-assets',
-              expiration: { maxEntries: 3000, maxAgeSeconds: 60 * 24 * 60 * 60, purgeOnQuotaError: true },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
-        ],
       },
     }),
   ],

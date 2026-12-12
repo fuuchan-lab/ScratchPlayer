@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { keyLabel, PAD_KEYS, type Layout, type PadKind } from '../keys'
 import type { Pos } from '../store'
@@ -234,7 +234,7 @@ interface Props {
 }
 
 /** 画面の下半分: 十字キー、マウスパッド、A・B・C・D、スペース、マウスの左右、そのほかのキー、足したボタン */
-export function Controls({ layout, custom, pos, edit, press, mouse, trackpad }: Props) {
+export const Controls = memo(function Controls({ layout, custom, pos, edit, press, mouse, trackpad }: Props) {
   // A〜D に何のキーを割り当てたかを小さく出す（A に a、B に b … の時は出さない）
   const sub = (name: string, key: string) => (key === name ? undefined : keyLabel(key))
   const extras = layout.extras.filter((k) => !custom.includes(k))
@@ -285,4 +285,4 @@ export function Controls({ layout, custom, pos, edit, press, mouse, trackpad }: 
       ))}
     </div>
   )
-}
+})

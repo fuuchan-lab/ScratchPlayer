@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AdBanner } from './components/AdBanner'
 import { Controls, type EditHandlers, type TrackpadHandlers } from './components/Controls'
 import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SpeakerIcon, StopIcon } from './components/Icons'
@@ -10,9 +10,7 @@ import { buildLayout, detectKeys, parseExtraKeys, toDomKey, type DetectedKeys } 
 import { parseProjectId } from './projectId'
 import {
   addScratchAssets,
-  fetchMeta,
-  fetchProjectData,
-  loadEngine,
+  startProjectLoad,
   NotFoundError,
   type ProjectMeta,
   type ScaffoldingInstance,
@@ -51,7 +49,7 @@ export function App({ id }: { id: string | null }) {
   const [editing, setEditing] = useState(false)
   const [newKey, setNewKey] = useState('')
   /** マウスパッド・マウスのボタンを使っている時に、ポインターがステージのどこにあるかを見せる印 */
-  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
+  const cursorRef = useRef<HTMLSpanElement>(null)
   const settingsRef = useRef(settings)
   /** ステージに最後に触れた場所（画面の座標）。マウスのボタンは、ここを押したことにする */
   const lastTouch = useRef<{ x: number; y: number } | null>(null)
@@ -71,13 +69,15 @@ export function App({ id }: { id: string | null }) {
     started.current = true
     void (async () => {
       try {
-        const [engineModule, projectMeta] = await Promise.all([loadEngine(), fetchMeta(id)])
+        // 実行部品・題名・作品のデータは、同時に取りに行っている（main.tsx で開始済み）
+        const load = startProjectLoad(id)
+        const projectMeta = await load.meta
         setMeta(projectMeta)
         document.title = projectMeta.title ? `${projectMeta.title} — ScratchPlayer` : 'ScratchPlayer'
         addHistory({ id, title: projectMeta.title, author: projectMeta.author, image: projectMeta.image, at: Date.now() })
 
         setPhase({ name: 'loading', message: t('loadingProject') })
-        const data = await fetchProjectData(id, projectMeta.token)
+        const [engineModule, data] = await Promise.all([load.engine, load.data])
         setDetected(detectKeys(data))
 
         const scaffolding = new engineModule.Scaffolding()
@@ -91,10 +91,17 @@ export function App({ id }: { id: string | null }) {
         // iPhone は、本体の消音スイッチが入っていると Web の音が鳴らない。「再生」の扱いにすると鳴る（対応しているブラウザーだけ）
         const audioSession = (navigator as { audioSession?: { type: string } }).audioSession
         if (audioSession) audioSession.type = 'playback'
+        // 絵と音は数百個あることもある。進み具合の表示は、1 コマに 1 回だけ描き直す
+        let progress: [number, number] | null = null
         scaffolding.vm.runtime.on('ASSET_PROGRESS', (finished, total) => {
-          setPhase((p) =>
-            p.name === 'loading' ? { name: 'loading', message: `${t('loadingAssets')} ${finished} / ${total}` } : p,
-          )
+          const scheduled = progress !== null
+          progress = [finished, total]
+          if (scheduled) return
+          requestAnimationFrame(() => {
+            const [done, all] = progress!
+            progress = null
+            setPhase((p) => (p.name === 'loading' ? { name: 'loading', message: `${t('loadingAssets')} ${done} / ${all}` } : p))
+          })
         })
         engine.current = scaffolding
 
@@ -176,6 +183,16 @@ export function App({ id }: { id: string | null }) {
     if (down) buzz()
   }, [])
 
+  /**
+   * ポインターの印を動かす。遊んでいる最中に何度も呼ばれるので、画面全体を描き直さず、印の位置だけを直接書き換える
+   */
+  const showCursor = useCallback((x: number, y: number) => {
+    const el = cursorRef.current
+    if (!el) return
+    el.style.transform = `translate(${x}px, ${y}px)`
+    el.hidden = false
+  }, [])
+
   const mouse = useCallback((button: number, down: boolean) => {
     const canvas = stageRef.current?.querySelector('canvas')
     if (!engine.current || !canvas) return
@@ -187,10 +204,9 @@ export function App({ id }: { id: string | null }) {
     engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height, button, isDown: down })
     lastTouch.current = { x: rect.left + x, y: rect.top + y }
     const wrap = stageRef.current!.getBoundingClientRect()
-    // どこを押しているかを、ステージの上に印で見せる
-    setCursor({ x: rect.left - wrap.left + x, y: rect.top - wrap.top + y })
+    showCursor(rect.left - wrap.left + x, rect.top - wrap.top + y)
     if (down) buzz()
-  }, [])
+  }, [showCursor])
 
   /** マウスパッド: なぞった分だけポインターを動かす。軽くタップすると、その場所をクリックする */
   const trackpad: TrackpadHandlers = useMemo(
@@ -207,21 +223,21 @@ export function App({ id }: { id: string | null }) {
         lastTouch.current = { x: rect.left + x, y: rect.top + y }
         engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height })
         const wrap = stageRef.current!.getBoundingClientRect()
-        setCursor({ x: rect.left - wrap.left + x, y: rect.top - wrap.top + y })
+        showCursor(rect.left - wrap.left + x, rect.top - wrap.top + y)
       },
       onTap: () => {
         mouse(0, true)
         window.setTimeout(() => mouse(0, false), 90)
       },
     }),
-    [mouse],
+    [mouse, showCursor],
   )
 
   /** ステージを直接さわった時: その場所を覚え、ポインターの印は消す（指で直接押しているので要らない） */
-  const rememberTouch = (e: PointerEvent) => {
+  const rememberTouch = useCallback((e: { clientX: number; clientY: number }) => {
     lastTouch.current = { x: e.clientX, y: e.clientY }
-    setCursor(null)
-  }
+    if (cursorRef.current) cursorRef.current.hidden = true
+  }, [])
 
   const changeSettings = (next: Settings) => {
     setSettings(next)
@@ -327,7 +343,7 @@ export function App({ id }: { id: string | null }) {
       <div className="bezel">
         <div className="stage-wrap" onPointerDownCapture={rememberTouch} onPointerMoveCapture={rememberTouch}>
           <div className="stage" ref={stageRef} />
-          {cursor && <span className="cursor" style={{ left: cursor.x, top: cursor.y }} />}
+          <span className="cursor" ref={cursorRef} hidden />
           {phase.name === 'idle' && (
             <div className="overlay overlay-idle">
               <img src="./icon-192.png" alt="" width="72" height="72" />

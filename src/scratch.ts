@@ -91,7 +91,37 @@ export async function fetchProjectData(id: string, token: string): Promise<Array
   return res.arrayBuffer()
 }
 
-/** 作品の絵や音の置き場所（Scratch の公式サーバー）を教える */
+export interface ProjectLoad {
+  engine: Promise<ScaffoldingModule>
+  meta: Promise<ProjectMeta>
+  data: Promise<ArrayBuffer>
+}
+
+const loads = new Map<string, ProjectLoad>()
+
+/**
+ * 作品の読み込みを始める。実行部品（約 1.9MB）・題名・作品のデータを、待ち合わせずに同時に取りに行く。
+ * ページを開いた直後（画面を描く前）に呼んでおき、あとから同じ番号で呼ぶと、進行中のものを受け取れる。
+ */
+export function startProjectLoad(id: string): ProjectLoad {
+  let load = loads.get(id)
+  if (!load) {
+    const meta = fetchMeta(id)
+    const data = meta.then((m) => fetchProjectData(id, m.token))
+    // 失敗は、使う側（await するところ）で受ける。ここで「受け取り手のない失敗」として騒がれないようにしておく
+    data.catch(() => {})
+    load = { engine: loadEngine(), meta, data }
+    load.engine.catch(() => {})
+    loads.set(id, load)
+  }
+  return load
+}
+
+/**
+ * 作品の絵や音の置き場所（Scratch の公式サーバー）を教える。
+ * 取りに行くのは実行部品に任せる（ワーカーの中で、やり直し付きで並行して読む）。一度読んだものは、ブラウザーのキャッシュから読まれる。
+ * 自前で端末に保存する方式も試したが、2 回目以降は変わらず、初回が遅くなることがあったので、やめた（2026-12 に計測）。
+ */
 export function addScratchAssets(scaffolding: ScaffoldingInstance) {
   const { storage } = scaffolding
   storage.addWebStore(
