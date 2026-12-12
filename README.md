@@ -4,15 +4,15 @@ Scratch の作品を、**縦持ちのスマホ**で遊ぶための非公式プ�
 https://scratch.doitmyself.net/
 
 - 上のアドレスバーに、プロジェクト番号（10 桁を入れ終えると自動で読み込み）か、作品の URL（貼り付けると自動で読み込み）を入れる
-- 携帯ゲーム機のような配置: 上に画面、下に十字キー・A/B ボタン・スペース・マウス左/右
-  - 作品が使っているキーを調べて、十字キー（矢印 / WASD）と A・B の割り当てを自動で決める。残りのキーは小さいボタンで並ぶ。設定で作品ごとに変えられる
+- 携帯ゲーム機のような配置: 上に画面、下に十字キー・A/B/C/D ボタン・スペース・マウス左/右
+  - 作品が使っているキーを調べて、十字キー（矢印 / WASD）と A〜D の割り当てを自動で決める。残りのキーは小さいボタンで並ぶ。設定で作品ごとに変えられる
   - マウスのボタンは、ステージに最後に触れた場所を押す（ステージを直接タップしてもクリックになる）
 - 一番下のメニューバー: スタート（緑の旗）・ストップ・お気に入り・設定
 - お気に入りは端末に保存。Google でログインすると、自分の Google ドライブ（`ScratchPlayer/favorites.json`）に保存され、ほかの端末と同じ一覧になる
 - 日本語・英語（端末の言語で自動。設定で切り替え）、ライト / ダーク（端末の設定に従う）
 - `?id=番号` を付けた URL で、作品を直接開ける
 
-It is an unofficial, portrait-first web player for Scratch projects: type a project ID or paste a project URL, and play with an on-screen D-pad, A/B buttons, space and mouse buttons. English UI is included.
+It is an unofficial, portrait-first web player for Scratch projects: type a project ID or paste a project URL, and play with an on-screen D-pad, A/B/C/D buttons, space and mouse buttons. English UI is included.
 
 ## 開発
 

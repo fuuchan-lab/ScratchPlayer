@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { AdBanner } from './components/AdBanner'
-import { Controls, type EditHandlers } from './components/Controls'
+import { Controls, type EditHandlers, type TrackpadHandlers } from './components/Controls'
 import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SpeakerIcon, StopIcon } from './components/Icons'
 import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
@@ -50,7 +50,7 @@ export function App({ id }: { id: string | null }) {
   /** ボタンの追加・移動をしている */
   const [editing, setEditing] = useState(false)
   const [newKey, setNewKey] = useState('')
-  /** マウスのボタンを押している間、ステージのどこを押しているかを見せる印 */
+  /** マウスパッド・マウスのボタンを使っている時に、ポインターがステージのどこにあるかを見せる印 */
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const settingsRef = useRef(settings)
   /** ステージに最後に触れた場所（画面の座標）。マウスのボタンは、ここを押したことにする */
@@ -185,13 +185,42 @@ export function App({ id }: { id: string | null }) {
     const x = Math.min(Math.max(at.x - rect.left, 0), rect.width)
     const y = Math.min(Math.max(at.y - rect.top, 0), rect.height)
     engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height, button, isDown: down })
+    lastTouch.current = { x: rect.left + x, y: rect.top + y }
     const wrap = stageRef.current!.getBoundingClientRect()
-    setCursor(down ? { x: rect.left - wrap.left + x, y: rect.top - wrap.top + y } : null)
+    // どこを押しているかを、ステージの上に印で見せる
+    setCursor({ x: rect.left - wrap.left + x, y: rect.top - wrap.top + y })
     if (down) buzz()
   }, [])
 
+  /** マウスパッド: なぞった分だけポインターを動かす。軽くタップすると、その場所をクリックする */
+  const trackpad: TrackpadHandlers = useMemo(
+    () => ({
+      onMove: (dx, dy) => {
+        const canvas = stageRef.current?.querySelector('canvas')
+        if (!engine.current || !canvas) return
+        const rect = canvas.getBoundingClientRect()
+        const at = lastTouch.current ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        // 小さいパッドでステージの端から端まで届くよう、指の動きより大きく動かす
+        const SPEED = 2.4
+        const x = Math.min(Math.max(at.x + dx * SPEED - rect.left, 0), rect.width)
+        const y = Math.min(Math.max(at.y + dy * SPEED - rect.top, 0), rect.height)
+        lastTouch.current = { x: rect.left + x, y: rect.top + y }
+        engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height })
+        const wrap = stageRef.current!.getBoundingClientRect()
+        setCursor({ x: rect.left - wrap.left + x, y: rect.top - wrap.top + y })
+      },
+      onTap: () => {
+        mouse(0, true)
+        window.setTimeout(() => mouse(0, false), 90)
+      },
+    }),
+    [mouse],
+  )
+
+  /** ステージを直接さわった時: その場所を覚え、ポインターの印は消す（指で直接押しているので要らない） */
   const rememberTouch = (e: PointerEvent) => {
     lastTouch.current = { x: e.clientX, y: e.clientY }
+    setCursor(null)
   }
 
   const changeSettings = (next: Settings) => {
@@ -335,7 +364,7 @@ export function App({ id }: { id: string | null }) {
         </button>
       </div>
 
-      <Controls layout={layout} custom={config.custom} pos={config.pos} edit={edit} press={press} mouse={mouse} />
+      <Controls layout={layout} custom={config.custom} pos={config.pos} edit={edit} press={press} mouse={mouse} trackpad={trackpad} />
 
       <div className="bottom-dock">
         <AdBanner />

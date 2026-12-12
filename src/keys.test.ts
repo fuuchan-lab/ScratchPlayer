@@ -20,7 +20,7 @@ test('Scratch 3 の作品からキーを拾う', () => {
   const detected = detectKeys(data)
   assert.deepEqual([...detected.keys].sort(), ['left arrow', 'space', 'z'])
   assert.equal(detected.unknown, false)
-  assert.deepEqual(buildLayout(detected), { pad: 'arrows', a: 'z', b: 'a', extras: [] })
+  assert.deepEqual(buildLayout(detected), { pad: 'arrows', a: 'z', b: 'a', c: 'b', d: 'c', extras: [] })
 })
 
 test('キーを変数で指定している時は unknown になる', () => {
@@ -29,7 +29,7 @@ test('キーを変数で指定している時は unknown になる', () => {
   })
   const detected = detectKeys(data)
   assert.equal(detected.unknown, true)
-  assert.deepEqual(buildLayout(detected), { pad: 'arrows', a: 'a', b: 'b', extras: [] })
+  assert.deepEqual(buildLayout(detected), { pad: 'arrows', a: 'a', b: 'b', c: 'c', d: 'd', extras: [] })
 })
 
 test('Scratch 2 の作品からキーを拾う', () => {
@@ -46,27 +46,31 @@ test('読めないデータは unknown', () => {
 const keysOf = (...keys: string[]) => ({ keys: new Set(keys), unknown: false })
 
 test('十字キー: WASD だけを使う作品では WASD を送る。両方使うなら矢印', () => {
-  assert.deepEqual(buildLayout(keysOf('w', 'a', 's', 'd', 'space')), { pad: 'wasd', a: 'b', b: 'z', extras: [] })
+  assert.deepEqual(buildLayout(keysOf('w', 'a', 's', 'd', 'space')), { pad: 'wasd', a: 'b', b: 'c', c: 'z', d: 'x', extras: [] })
   assert.deepEqual(buildLayout(keysOf('w', 'a', 's', 'd', 'up arrow', 'any', '1')), {
     pad: 'arrows',
     a: '1',
     b: 'b',
+    c: 'c',
+    d: 'z',
     extras: [],
   })
 })
 
-test('A・B は、よく使われるキーから先に割り当てる。残りは小さいボタン', () => {
+test('A〜D は、よく使われるキーから先に割り当てる。残りは小さいボタン', () => {
   assert.deepEqual(buildLayout(keysOf('left arrow', 'x', 'z', 'm', '1', 'enter')), {
     pad: 'arrows',
     a: 'z',
     b: 'x',
-    extras: ['1', 'm', 'enter'],
+    c: 'enter',
+    d: 'm',
+    extras: ['1'],
   })
 })
 
 test('作品ごとの指定が優先', () => {
-  const layout = buildLayout(keysOf('z', 'x'), { padMode: 'wasd', keyA: 'M', keyB: 'space', extra: 'q 1' })
-  assert.deepEqual(layout, { pad: 'wasd', a: 'm', b: 'space', extras: ['1', 'q', 'x', 'z'] })
+  const layout = buildLayout(keysOf('z', 'x', 'k'), { padMode: 'wasd', keyA: 'M', keyD: 'space', extra: 'q 1' })
+  assert.deepEqual(layout, { pad: 'wasd', a: 'm', b: 'z', c: 'x', d: 'space', extras: ['1', 'k', 'q'] })
 })
 
 test('追加キーの指定', () => {

@@ -23,13 +23,15 @@ export interface Pos {
 
 /**
  * 作品ごとのボタンの指定（空は自動）。
- * pos は、ボタンを動かした先。キーは 'dpad'・'a'・'b'・'space'・'mouseL'・'mouseR'（元の場所からのずれ）と、
+ * pos は、ボタンを動かした先。キーは 'dpad'・'trackpad'・'a'・'b'・'c'・'d'・'space'・'mouseL'・'mouseR'（元の場所からのずれ）と、
  * 足したボタン 'k:キー名'（中心の位置）。どちらも、ボタンの領域の幅・高さに対する割合で持つ（画面の大きさが違う端末でも同じ見た目になる）
  */
 export interface ProjectConfig {
   padMode: 'auto' | 'arrows' | 'wasd'
   keyA: string
   keyB: string
+  keyC: string
+  keyD: string
   /** 足したボタンのキー */
   custom: string[]
   pos: Record<string, Pos>
@@ -37,7 +39,16 @@ export interface ProjectConfig {
   updatedAt: number
 }
 
-export const DEFAULT_PROJECT_CONFIG: ProjectConfig = { padMode: 'auto', keyA: '', keyB: '', custom: [], pos: {}, updatedAt: 0 }
+export const DEFAULT_PROJECT_CONFIG: ProjectConfig = {
+  padMode: 'auto',
+  keyA: '',
+  keyB: '',
+  keyC: '',
+  keyD: '',
+  custom: [],
+  pos: {},
+  updatedAt: 0,
+}
 
 /** 保存してあった値（端末・ドライブ）を、今の形に整える */
 export function normalizeProjectConfig(raw: unknown): ProjectConfig {
@@ -52,6 +63,8 @@ export function normalizeProjectConfig(raw: unknown): ProjectConfig {
     padMode: r.padMode === 'arrows' || r.padMode === 'wasd' ? r.padMode : 'auto',
     keyA: typeof r.keyA === 'string' ? r.keyA : '',
     keyB: typeof r.keyB === 'string' ? r.keyB : '',
+    keyC: typeof r.keyC === 'string' ? r.keyC : '',
+    keyD: typeof r.keyD === 'string' ? r.keyD : '',
     custom: Array.isArray(r.custom) ? r.custom.filter((k): k is string => typeof k === 'string') : [],
     pos,
     updatedAt: Number.isFinite(r.updatedAt) ? (r.updatedAt as number) : 0,

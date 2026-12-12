@@ -93,6 +93,53 @@ function HoldButton(props: { className: string; onHold(down: boolean): void; lab
   )
 }
 
+/** マウスパッドに伝える操作 */
+export interface TrackpadHandlers {
+  /** 指を動かした分（画面上の px） */
+  onMove(dx: number, dy: number): void
+  /** 軽くタップした（クリック） */
+  onTap(): void
+}
+
+/** マウスパッド: なぞるとポインターが動き、軽くタップするとクリックになる（ノートパソコンのタッチパッドと同じ） */
+function Trackpad({ handlers }: { handlers: TrackpadHandlers }) {
+  const [on, setOn] = useState(false)
+  const touch = useRef<{ pointer: number; x: number; y: number; moved: number; at: number } | null>(null)
+  const end = (id: number, tap: boolean) => {
+    const s = touch.current
+    if (!s || s.pointer !== id) return
+    touch.current = null
+    setOn(false)
+    if (tap && s.moved < 8 && Date.now() - s.at < 300) handlers.onTap()
+  }
+  return (
+    <div
+      className={`trackpad${on ? ' on' : ''}`}
+      onPointerDown={(e) => {
+        if (touch.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        touch.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, at: Date.now() }
+        setOn(true)
+      }}
+      onPointerMove={(e) => {
+        const s = touch.current
+        if (!s || s.pointer !== e.pointerId) return
+        const dx = e.clientX - s.x
+        const dy = e.clientY - s.y
+        s.x = e.clientX
+        s.y = e.clientY
+        s.moved += Math.abs(dx) + Math.abs(dy)
+        if (dx !== 0 || dy !== 0) handlers.onMove(dx, dy)
+      }}
+      onPointerUp={(e) => end(e.pointerId, true)}
+      onPointerCancel={(e) => end(e.pointerId, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span>{t('trackpad')}</span>
+    </div>
+  )
+}
+
 /** ボタンの並べ替え中の操作 */
 export interface EditHandlers {
   onMove(id: string, pos: Pos): void
@@ -183,11 +230,12 @@ interface Props {
   press: Press
   /** マウスのボタン（0 = 左、2 = 右） */
   mouse(button: number, down: boolean): void
+  trackpad: TrackpadHandlers
 }
 
-/** 画面の下半分: 十字キー、A・B、スペース、マウスの左右、そのほかのキー、足したボタン */
-export function Controls({ layout, custom, pos, edit, press, mouse }: Props) {
-  // A・B に何のキーを割り当てたかを小さく出す（A に a、B に b の時は出さない）
+/** 画面の下半分: 十字キー、マウスパッド、A・B・C・D、スペース、マウスの左右、そのほかのキー、足したボタン */
+export function Controls({ layout, custom, pos, edit, press, mouse, trackpad }: Props) {
+  // A〜D に何のキーを割り当てたかを小さく出す（A に a、B に b … の時は出さない）
   const sub = (name: string, key: string) => (key === name ? undefined : keyLabel(key))
   const extras = layout.extras.filter((k) => !custom.includes(k))
   return (
@@ -196,13 +244,20 @@ export function Controls({ layout, custom, pos, edit, press, mouse }: Props) {
         <Movable id="dpad" pos={pos.dpad} edit={edit}>
           <Dpad kind={layout.pad} press={press} />
         </Movable>
+        <Movable id="trackpad" className="mv-trackpad" pos={pos.trackpad} edit={edit}>
+          <Trackpad handlers={trackpad} />
+        </Movable>
         <div className="ab">
-          <Movable id="b" pos={pos.b} edit={edit}>
-            <HoldButton className="round" label="B" sub={sub('b', layout.b)} onHold={(d) => press(layout.b, d)} />
-          </Movable>
-          <Movable id="a" className="mv-a" pos={pos.a} edit={edit}>
-            <HoldButton className="round" label="A" sub={sub('a', layout.a)} onHold={(d) => press(layout.a, d)} />
-          </Movable>
+          {(['a', 'b', 'c', 'd'] as const).map((name) => (
+            <Movable key={name} id={name} className={`mv-${name}`} pos={pos[name]} edit={edit}>
+              <HoldButton
+                className={`round round-${name}`}
+                label={name.toUpperCase()}
+                sub={sub(name, layout[name])}
+                onHold={(down) => press(layout[name], down)}
+              />
+            </Movable>
+          ))}
         </div>
       </div>
       <div className="ctl-pills">

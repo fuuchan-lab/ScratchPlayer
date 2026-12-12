@@ -6,7 +6,7 @@
 スクラッチプレーヤー
 
 **簡単な説明**（80 文字まで）
-Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字キーと A/B ボタンで遊べます。
+Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字キーと 4 色のボタンで遊べます。
 
 **詳しい説明**
 スクラッチプレーヤーは、Scratch で作られた作品を、縦持ちのスマホで遊ぶための非公式プレーヤーです。
@@ -15,7 +15,7 @@ Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字
 上のアドレスバーに、プロジェクト番号か作品の URL を入れると、すぐに読み込みます。
 
 ● 携帯ゲーム機のようなボタン
-画面の下に、十字キー、A・B ボタン、スペース、マウス左・右のボタンがあります。キーボードが必要な作品も、スマホだけで遊べます。作品が使っているキーを調べて、ボタンの割り当てを自動で決めます（作品ごとに変えることもできます）。
+画面の下に、十字キー、A・B・C・D ボタン、スペース、マウス左・右のボタンがあります。キーボードが必要な作品も、スマホだけで遊べます。作品が使っているキーを調べて、ボタンの割り当てを自動で決めます（作品ごとに変えることもできます）。
 
 ● お気に入り
 気に入った作品をハートで登録。Google でログインすると、自分の Google ドライブに保存され、ほかの端末でも同じ一覧を使えます。
@@ -33,7 +33,7 @@ Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字
 ScratchPlayer
 
 **Short description**
-Play Scratch projects on a phone held upright, with a D-pad and A/B buttons.
+Play Scratch projects on a phone held upright, with a D-pad and four buttons.
 
 **Full description**
 ScratchPlayer is an unofficial player for playing projects made with Scratch on a phone held upright.
@@ -42,7 +42,7 @@ ScratchPlayer is an unofficial player for playing projects made with Scratch on 
 Type a project ID or paste a project URL into the address bar, and it loads right away.
 
 ● Handheld-console style buttons
-Below the screen you get a D-pad, A and B buttons, space, and left/right mouse buttons, so projects that need a keyboard can be played with just your phone. The app looks at the keys a project uses and assigns the buttons automatically (you can change them per project).
+Below the screen you get a D-pad, A/B/C/D buttons, space, and left/right mouse buttons, so projects that need a keyboard can be played with just your phone. The app looks at the keys a project uses and assigns the buttons automatically (you can change them per project).
 
 ● Favorites
 Tap the heart to keep the projects you like. Sign in with Google to save the list to your own Google Drive and use it on your other devices.

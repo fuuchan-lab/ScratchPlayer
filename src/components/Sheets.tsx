@@ -220,8 +220,18 @@ export function SettingsSheet(props: SettingsProps) {
               </button>
             ))}
           </div>
-          <TextField label={t('keyA')} value={config.keyA} placeholder={t('keyHint')} onChange={(v) => onConfig({ ...config, keyA: v })} />
-          <TextField label={t('keyB')} value={config.keyB} placeholder={t('keyHint')} onChange={(v) => onConfig({ ...config, keyB: v })} />
+          <div className="key-grid">
+            {(['keyA', 'keyB', 'keyC', 'keyD'] as const).map((name) => (
+              <TextField
+                key={name}
+                label={t(name)}
+                value={config[name]}
+                placeholder={t('keyHint')}
+                onChange={(v) => onConfig({ ...config, [name]: v })}
+              />
+            ))}
+          </div>
+          <p className="muted">{t('keyNote')}</p>
           <button type="button" className="btn btn-ghost" onClick={onEdit}>
             {t('editButtons')}
           </button>

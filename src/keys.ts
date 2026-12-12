@@ -15,9 +15,11 @@ export type PadKind = 'arrows' | 'wasd'
 export interface Layout {
   /** 十字キーが送るキー */
   pad: PadKind
-  /** A・B ボタンが送るキー */
+  /** A・B・C・D ボタンが送るキー */
   a: string
   b: string
+  c: string
+  d: string
   /** そのほかに作品が使うキー（小さいボタンで並べる） */
   extras: string[]
 }
@@ -27,6 +29,8 @@ export interface PadOptions {
   padMode?: 'auto' | PadKind
   keyA?: string
   keyB?: string
+  keyC?: string
+  keyD?: string
   extra?: string
 }
 
@@ -115,8 +119,8 @@ function extraOrder(key: string): number {
   return 0
 }
 
-/** A・B に割り当てる時に、先に選ぶキー（アクションによく使われる順） */
-const AB_PREFERRED = ['z', 'x', 'a', 'b', 'c', 'v', 'enter']
+/** A〜D に割り当てる時に、先に選ぶキー（アクションによく使われる順） */
+const AB_PREFERRED = ['z', 'x', 'c', 'v', 'a', 'b', 'd', 'enter']
 
 export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layout {
   const keys = new Set(detected.keys)
@@ -128,7 +132,7 @@ export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layo
   const pad: PadKind =
     opts.padMode && opts.padMode !== 'auto' ? opts.padMode : wasdUsed && !arrowsUsed ? 'wasd' : 'arrows'
 
-  // 十字キー・スペース（専用のボタンがある）を除いた残りが、A・B と小さいボタンの候補
+  // 十字キー・スペース（専用のボタンがある）を除いた残りが、A〜D と小さいボタンの候補
   // 矢印と WASD の両方を使う作品は、たいてい「どちらでも動ける」なので、WASD も十字キーの分として扱う
   const taken = new Set<string>(['space', ...ARROWS, ...Object.values(PAD_KEYS[pad])])
   if (wasdUsed) for (const k of Object.values(PAD_KEYS.wasd)) taken.add(k)
@@ -137,17 +141,26 @@ export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layo
     const i = AB_PREFERRED.indexOf(k)
     return i < 0 ? AB_PREFERRED.length : i
   }
-  const candidates = [...rest].sort((x, y) => rank(x) - rank(y) || extraOrder(x) - extraOrder(y) || (x < y ? -1 : 1))
+  // 同じ順位なら、数字より文字を先にする（数字は、持ち物の切り替えなどに使われることが多い）
+  const digitLast = (k: string) => (/^[0-9]$/.test(k) ? 1 : 0)
+  const candidates = [...rest].sort((x, y) => rank(x) - rank(y) || digitLast(x) - digitLast(y) || (x < y ? -1 : 1))
   // 作品が使うキーで足りない時の既定
-  for (const k of ['a', 'b', 'z', 'x']) if (!taken.has(k) && !candidates.includes(k)) candidates.push(k)
+  for (const k of ['a', 'b', 'c', 'd', 'z', 'x', 'v', 'n']) if (!taken.has(k) && !candidates.includes(k)) candidates.push(k)
 
-  const a = parseKeyName(opts.keyA ?? '') ?? candidates[0]
-  const b = parseKeyName(opts.keyB ?? '') ?? candidates.find((k) => k !== a)!
+  // 指定があればそれを使い、残りは候補の先頭から、重ならないように順に割り当てる
+  const fixed = [opts.keyA, opts.keyB, opts.keyC, opts.keyD].map((text) => parseKeyName(text ?? ''))
+  const used = new Set(fixed.filter((k): k is string => k !== null))
+  const [a, b, c, d] = fixed.map((key) => {
+    if (key) return key
+    const next = candidates.find((k) => !used.has(k))!
+    used.add(next)
+    return next
+  })
 
   const extras = [...new Set([...rest, ...parseExtraKeys(opts.extra ?? '')])]
-    .filter((k) => k !== a && k !== b && k !== 'space')
+    .filter((k) => !used.has(k) && k !== 'space')
     .sort((x, y) => extraOrder(x) - extraOrder(y) || (x < y ? -1 : x > y ? 1 : 0))
-  return { pad, a, b, extras }
+  return { pad, a, b, c, d, extras }
 }
 
 /** Scratch のキー名を、ブラウザーのキーイベントの形にする */

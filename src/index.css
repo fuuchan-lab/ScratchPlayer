@@ -1,8 +1,8 @@
-/* 見た目は、携帯ゲーム機の筐体: 上に画面、左に十字キー、右に A・B、その下に横長のボタン */
+/* 見た目は、携帯ゲーム機の筐体: 上に画面、左に十字キー、右に A・B・C・D、その下に横長のボタン */
 
 :root {
   color-scheme: light dark;
-  /* 筐体の色は、端末のライト / ダークに関わらず同じ（灰色の本体、濃い灰色の十字キー、赤い A・B） */
+  /* 筐体の色は、端末のライト / ダークに関わらず同じ（灰色の本体、濃い灰色の十字キー、4 色の A〜D） */
   --shell: #c9c6bd;
   --ink: #2a2933;
   --bezel: #5d5f70;
@@ -10,9 +10,11 @@
   --key: #2c2c34;
   --key-on: #5b5a6c;
   --key-text: #dddce6;
-  --ab: #b3213c;
-  --ab-on: #e2566f;
-  --ab-text: #ffffff;
+  /* A・B・C・D は 4 色（赤・黄・青・緑） */
+  --btn-a: #d8332f;
+  --btn-b: #f0c02c;
+  --btn-c: #2f6bd6;
+  --btn-d: #2f9e52;
   /* 下から出るパネルとメニューバーは、端末の設定に合わせる */
   --muted: #6a6775;
   --accent: #5b4ee0;
@@ -353,15 +355,15 @@ a {
   touch-action: none;
   /* ボタンの大きさは、この領域の高さ（cqh）にも合わせる。背の低い画面や、広告が出ている時でも全部が収まる */
   container-type: size;
-  --dpad: min(40vw, 156px, 50cqh);
-  --round: min(18vw, 70px, 24cqh);
+  --dpad: min(33vw, 140px, 46cqh);
+  --round: min(13vw, 54px, 18cqh);
 }
 
 .ctl-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 .dpad {
@@ -447,12 +449,61 @@ a {
   transform: rotate(90deg);
 }
 
-/* A・B: 右上がりに斜めに並べる */
-.ab {
+/* マウスパッド: 十字キーと 4 つのボタンの間 */
+.mv.mv-trackpad {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0 7px;
+  max-height: var(--dpad);
+}
+
+.trackpad {
+  flex: 1;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-top: calc(var(--round) * 0.45);
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 5px;
+  border-radius: 12px;
+  background: #b4b1a8;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3);
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  touch-action: none;
+}
+
+.trackpad.on {
+  background: #a5a299;
+}
+
+/* A・B・C・D: ひし形に並べる（右 A、下 B、上 C、左 D） */
+.ab {
+  display: grid;
+  grid-template-columns: repeat(3, calc(var(--round) * 0.86));
+  grid-template-rows: repeat(3, calc(var(--round) * 0.86));
+  grid-template-areas:
+    '. c .'
+    'd . a'
+    '. b .';
+  place-items: center;
+}
+
+.mv-a {
+  grid-area: a;
+}
+
+.mv-b {
+  grid-area: b;
+}
+
+.mv-c {
+  grid-area: c;
+}
+
+.mv-d {
+  grid-area: d;
 }
 
 .round {
@@ -465,11 +516,11 @@ a {
   justify-content: center;
   border: 0;
   border-radius: 50%;
-  background: var(--ab);
-  color: var(--ab-text);
+  background: var(--key);
+  color: #fff;
   font: inherit;
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   line-height: 1;
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
   touch-action: none;
@@ -483,13 +534,31 @@ a {
   opacity: 0.85;
 }
 
+.round-a {
+  background: var(--btn-a);
+}
+
+/* 黄色は、白い文字だと読みにくいので濃い文字にする */
+.round-b {
+  background: var(--btn-b);
+  color: #3a2c00;
+}
+
+.round-c {
+  background: var(--btn-c);
+}
+
+.round-d {
+  background: var(--btn-d);
+}
+
 .round.on {
-  background: var(--ab-on);
+  filter: brightness(1.25);
   box-shadow: none;
   transform: translateY(3px);
 }
 
-/* 足したボタン: A・B より少し小さい、濃い灰色 */
+/* 足したボタン: A〜D より少し小さい、濃い灰色 */
 .round-custom {
   width: calc(var(--round) * 0.82);
   height: calc(var(--round) * 0.82);
@@ -500,6 +569,7 @@ a {
 
 .round-custom.on {
   background: var(--key-on);
+  filter: none;
 }
 
 /* ---- 動かせるボタンの入れ物 ---- */
@@ -508,11 +578,6 @@ a {
   position: relative;
   flex: none;
   display: flex;
-}
-
-/* A は B より上（右上がりの並び） */
-.mv-a {
-  top: calc(var(--round) * -0.45);
 }
 
 .mv-wide {
@@ -994,6 +1059,17 @@ a {
   font-size: 1rem;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.key-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+
+.key-grid input {
+  min-width: 0;
+  width: 100%;
 }
 
 .segment {
