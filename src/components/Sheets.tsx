@@ -189,12 +189,17 @@ interface SettingsProps {
   settings: Settings
   config: ProjectConfig
   auth: AuthProps
+  syncing: boolean
+  syncFailed: boolean
   onSettings(next: Settings): void
   onConfig(next: ProjectConfig): void
+  /** ボタンの追加・移動を始める */
+  onEdit(): void
   onClose(): void
 }
 
-export function SettingsSheet({ hasProject, settings, config, auth, onSettings, onConfig, onClose }: SettingsProps) {
+export function SettingsSheet(props: SettingsProps) {
+  const { hasProject, settings, config, auth, syncing, syncFailed, onSettings, onConfig, onEdit, onClose } = props
   return (
     <Sheet title={t('settings')} onClose={onClose}>
       {hasProject && (
@@ -217,18 +222,25 @@ export function SettingsSheet({ hasProject, settings, config, auth, onSettings, 
           </div>
           <TextField label={t('keyA')} value={config.keyA} placeholder={t('keyHint')} onChange={(v) => onConfig({ ...config, keyA: v })} />
           <TextField label={t('keyB')} value={config.keyB} placeholder={t('keyHint')} onChange={(v) => onConfig({ ...config, keyB: v })} />
-          <TextField
-            label={t('extraKeys')}
-            value={config.extra}
-            placeholder={t('extraKeysHint')}
-            onChange={(v) => onConfig({ ...config, extra: v })}
-          />
+          <button type="button" className="btn btn-ghost" onClick={onEdit}>
+            {t('editButtons')}
+          </button>
+          <p className="muted">{auth.account ? t('buttonsSynced') : t('buttonsLoginHint')}</p>
+          {syncing && (
+            <p className="sync-note">
+              <Hourglass size={20} /> {t('saving')}
+            </p>
+          )}
+          {syncFailed && (
+            <p className="error" role="alert">
+              {t('syncFailed')}
+            </p>
+          )}
         </section>
       )}
 
       <section>
         <h3>{t('play')}</h3>
-        <Toggle label={t('sound')} checked={!settings.muted} onChange={(v) => onSettings({ ...settings, muted: !v })} />
         <Toggle label={t('vibrate')} checked={settings.vibrate} onChange={(v) => onSettings({ ...settings, vibrate: v })} />
         <Toggle label={t('fps60')} checked={settings.fps60} onChange={(v) => onSettings({ ...settings, fps60: v })} />
         <Toggle

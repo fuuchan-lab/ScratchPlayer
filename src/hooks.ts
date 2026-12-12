@@ -13,6 +13,7 @@ import {
   uploadJson,
 } from './drive'
 import { mergeFavorites, sameFavorites, toggleFavorite, type Favorite, type ProjectRef } from './favorites'
+import { loadProjectConfig, normalizeProjectConfig, saveProjectConfig, type ProjectConfig } from './store'
 
 export interface Account {
   name: string | null
@@ -22,6 +23,7 @@ export interface Account {
 const ACCOUNT_KEY = 'scratchplayer:account'
 const FAVORITES_KEY = 'scratchplayer:favorites'
 const FAVORITES_FILE = 'favorites.json'
+const BUTTONS_FILE = 'buttons.json'
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -178,4 +180,85 @@ export function useFavorites(loggedIn: boolean) {
   )
 
   return { list, syncing, syncFailed, toggle }
+}
+
+/**
+ * 作品ごとのボタンの指定（割り当て・足したボタン・動かした場所）。
+ * 端末の中に持ち、ログイン中は Google ドライブの ScratchPlayer/buttons.json と合わせる（新しいほうを採る）。
+ */
+export function useProjectConfig(id: string | null, loggedIn: boolean) {
+  const [config, setConfig] = useState<ProjectConfig>(() => loadProjectConfig(id ?? ''))
+  const [syncing, setSyncing] = useState(false)
+  const [syncFailed, setSyncFailed] = useState(false)
+  const ref = useRef(config)
+  const timer = useRef<number | undefined>(undefined)
+
+  const apply = useCallback(
+    (next: ProjectConfig) => {
+      ref.current = next
+      setConfig(next)
+      if (id) saveProjectConfig(id, next)
+    },
+    [id],
+  )
+
+  /** ドライブの一覧を読む（ファイルの ID と、作品ごとの指定） */
+  const readRemote = useCallback(async () => {
+    const folderId = await ensureFolder()
+    const fileId = await findFile(folderId, BUTTONS_FILE)
+    let projects: Record<string, unknown> = {}
+    if (fileId) {
+      const parsed = JSON.parse(await downloadText(fileId)) as { projects?: Record<string, unknown> }
+      if (parsed.projects && typeof parsed.projects === 'object') projects = parsed.projects
+    }
+    return { folderId, fileId, projects }
+  }, [])
+
+  /** ほかの作品の分を消さないよう、読んでから、この作品の分だけ差し替えて書く */
+  const push = useCallback(async () => {
+    if (!id) return
+    const { folderId, fileId, projects } = await readRemote()
+    projects[id] = ref.current
+    await uploadJson({ id: fileId, name: BUTTONS_FILE, parentId: folderId, value: { version: 1, projects } })
+  }, [id, readRemote])
+
+  const sync = useCallback(
+    async (task: () => Promise<void>) => {
+      setSyncing(true)
+      setSyncFailed(false)
+      try {
+        await task()
+      } catch (e) {
+        console.error('[buttons]', e)
+        setSyncFailed(true)
+      } finally {
+        setSyncing(false)
+      }
+    },
+    [],
+  )
+
+  // ログインした時（開いた時）に、ドライブの分と突き合わせる
+  useEffect(() => {
+    if (!loggedIn || !id) return
+    void sync(async () => {
+      const { projects } = await readRemote()
+      const remote = projects[id] ? normalizeProjectConfig(projects[id]) : null
+      if (remote && remote.updatedAt > ref.current.updatedAt) apply(remote)
+      else if (ref.current.updatedAt > (remote?.updatedAt ?? 0)) await push()
+    })
+  }, [loggedIn, id, sync, readRemote, apply, push])
+
+  const change = useCallback(
+    (next: ProjectConfig) => {
+      apply({ ...next, updatedAt: Date.now() })
+      if (!loggedIn || !id) return
+      // 文字を打つたび・ボタンを動かすたびに保存しないよう、手が止まってから保存する
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => void sync(push), 1500)
+    },
+    [apply, loggedIn, id, sync, push],
+  )
+
+  return { config, change, syncing, syncFailed }
 }

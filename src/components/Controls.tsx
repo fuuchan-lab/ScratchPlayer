@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { keyLabel, PAD_KEYS, type Layout, type PadKind } from '../keys'
+import type { Pos } from '../store'
+import { CloseIcon } from './Icons'
 
 type Press = (key: string, down: boolean) => void
 type Dir = 'up' | 'down' | 'left' | 'right'
@@ -91,38 +93,141 @@ function HoldButton(props: { className: string; onHold(down: boolean): void; lab
   )
 }
 
+/** ボタンの並べ替え中の操作 */
+export interface EditHandlers {
+  onMove(id: string, pos: Pos): void
+  onRemove(key: string): void
+}
+
+interface MovableProps {
+  id: string
+  className?: string
+  /** true: pos は中心の位置（足したボタン）。false: pos は元の場所からのずれ */
+  absolute?: boolean
+  pos: Pos | undefined
+  edit: EditHandlers | null
+  /** 並べ替え中に出す「消す」ボタン（足したボタンだけ） */
+  onRemove?: () => void
+  children: ReactNode
+}
+
+/**
+ * 動かせるボタンの入れ物。場所は、ボタンの領域（.controls）の幅・高さに対する割合で持つ。
+ * 並べ替え中は、上にかぶせた取っ手でドラッグを受け、中のボタンは押せなくする。
+ */
+function Movable({ id, className, absolute, pos, edit, onRemove, children }: MovableProps) {
+  const drag = useRef<{ pointer: number; x: number; y: number; start: Pos; area: DOMRect; w: number; h: number; cx: number; cy: number } | null>(
+    null,
+  )
+  const style: CSSProperties = absolute
+    ? { left: `${(pos?.x ?? 0.5) * 100}%`, top: `${(pos?.y ?? 0.5) * 100}%` }
+    : pos
+      ? { translate: `${pos.x * 100}cqw ${pos.y * 100}cqh` }
+      : {}
+
+  return (
+    <div className={`mv${absolute ? ' mv-abs' : ''}${edit ? ' mv-edit' : ''}${className ? ` ${className}` : ''}`} style={style}>
+      {children}
+      {edit && (
+        <span
+          className="mv-grip"
+          onPointerDown={(e) => {
+            const controls = e.currentTarget.closest('.controls')!
+            const area = controls.getBoundingClientRect()
+            const own = e.currentTarget.getBoundingClientRect()
+            // 割合の分母。足したボタンの left・top（%）は余白を含む大きさ、ずれの cqw・cqh は余白を除いた大きさが基準
+            const cs = getComputedStyle(controls)
+            const padX = absolute ? 0 : parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+            const padY = absolute ? 0 : parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+            e.currentTarget.setPointerCapture(e.pointerId)
+            drag.current = {
+              pointer: e.pointerId,
+              x: e.clientX,
+              y: e.clientY,
+              start: pos ?? (absolute ? { x: 0.5, y: 0.5 } : { x: 0, y: 0 }),
+              area,
+              w: controls.clientWidth - padX,
+              h: controls.clientHeight - padY,
+              cx: own.left + own.width / 2,
+              cy: own.top + own.height / 2,
+            }
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current
+            if (!d || d.pointer !== e.pointerId) return
+            // ボタンの中心が、領域の外に出ないようにする
+            const dx = Math.min(Math.max(e.clientX - d.x, d.area.left - d.cx), d.area.right - d.cx)
+            const dy = Math.min(Math.max(e.clientY - d.y, d.area.top - d.cy), d.area.bottom - d.cy)
+            edit.onMove(id, { x: d.start.x + dx / d.w, y: d.start.y + dy / d.h })
+          }}
+          onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
+        />
+      )}
+      {edit && onRemove && (
+        <button type="button" className="mv-remove" aria-label={t('removeButton')} onClick={onRemove}>
+          <CloseIcon />
+        </button>
+      )}
+    </div>
+  )
+}
+
 interface Props {
   layout: Layout
+  /** 足したボタンのキー */
+  custom: string[]
+  pos: Record<string, Pos>
+  /** 並べ替え中なら、その操作。ふだんは null */
+  edit: EditHandlers | null
   press: Press
   /** マウスのボタン（0 = 左、2 = 右） */
   mouse(button: number, down: boolean): void
 }
 
-/** 画面の下半分: 十字キー、A・B、スペース、マウスの左右、そのほかのキー */
-export function Controls({ layout, press, mouse }: Props) {
+/** 画面の下半分: 十字キー、A・B、スペース、マウスの左右、そのほかのキー、足したボタン */
+export function Controls({ layout, custom, pos, edit, press, mouse }: Props) {
   // A・B に何のキーを割り当てたかを小さく出す（A に a、B に b の時は出さない）
   const sub = (name: string, key: string) => (key === name ? undefined : keyLabel(key))
+  const extras = layout.extras.filter((k) => !custom.includes(k))
   return (
-    <div className="controls">
+    <div className={`controls${edit ? ' editing' : ''}`}>
       <div className="ctl-main">
-        <Dpad kind={layout.pad} press={press} />
+        <Movable id="dpad" pos={pos.dpad} edit={edit}>
+          <Dpad kind={layout.pad} press={press} />
+        </Movable>
         <div className="ab">
-          <HoldButton className="round round-b" label="B" sub={sub('b', layout.b)} onHold={(d) => press(layout.b, d)} />
-          <HoldButton className="round round-a" label="A" sub={sub('a', layout.a)} onHold={(d) => press(layout.a, d)} />
+          <Movable id="b" pos={pos.b} edit={edit}>
+            <HoldButton className="round" label="B" sub={sub('b', layout.b)} onHold={(d) => press(layout.b, d)} />
+          </Movable>
+          <Movable id="a" className="mv-a" pos={pos.a} edit={edit}>
+            <HoldButton className="round" label="A" sub={sub('a', layout.a)} onHold={(d) => press(layout.a, d)} />
+          </Movable>
         </div>
       </div>
       <div className="ctl-pills">
-        <HoldButton className="pill" label={t('mouseLeft')} onHold={(d) => mouse(0, d)} />
-        <HoldButton className="pill pill-wide" label="SPACE" onHold={(d) => press('space', d)} />
-        <HoldButton className="pill" label={t('mouseRight')} onHold={(d) => mouse(2, d)} />
+        <Movable id="mouseL" pos={pos.mouseL} edit={edit}>
+          <HoldButton className="pill" label={t('mouseLeft')} onHold={(d) => mouse(0, d)} />
+        </Movable>
+        <Movable id="space" className="mv-wide" pos={pos.space} edit={edit}>
+          <HoldButton className="pill" label="SPACE" onHold={(d) => press('space', d)} />
+        </Movable>
+        <Movable id="mouseR" pos={pos.mouseR} edit={edit}>
+          <HoldButton className="pill" label={t('mouseRight')} onHold={(d) => mouse(2, d)} />
+        </Movable>
       </div>
-      {layout.extras.length > 0 && (
+      {extras.length > 0 && (
         <div className="ctl-extras">
-          {layout.extras.map((key) => (
+          {extras.map((key) => (
             <HoldButton key={key} className="chip" label={keyLabel(key)} onHold={(d) => press(key, d)} />
           ))}
         </div>
       )}
+      {custom.map((key) => (
+        <Movable key={key} id={`k:${key}`} absolute pos={pos[`k:${key}`]} edit={edit} onRemove={() => edit?.onRemove(key)}>
+          <HoldButton className="round round-custom" label={keyLabel(key)} onHold={(d) => press(key, d)} />
+        </Movable>
+      ))}
     </div>
   )
 }

@@ -2,17 +2,20 @@
 
 :root {
   color-scheme: light dark;
-  --shell: #d9d6ce;
-  --shell-edge: #bdb9ae;
+  /* 筐体の色は、端末のライト / ダークに関わらず同じ（灰色の本体、濃い灰色の十字キー、赤い A・B） */
+  --shell: #c9c6bd;
   --ink: #2a2933;
+  --bezel: #5d5f70;
+  --bezel-text: #e3e4ee;
+  --key: #2c2c34;
+  --key-on: #5b5a6c;
+  --key-text: #dddce6;
+  --ab: #b3213c;
+  --ab-on: #e2566f;
+  --ab-text: #ffffff;
+  /* 下から出るパネルとメニューバーは、端末の設定に合わせる */
   --muted: #6a6775;
-  --bezel: #4b4d5f;
-  --bezel-text: #d7d8e6;
-  --key: #2e2d38;
-  --key-on: #5b5a70;
-  --key-text: #d9d8e4;
   --accent: #5b4ee0;
-  --accent-on: #8d83ff;
   --accent-text: #ffffff;
   --card: #ffffff;
   --card-ink: #1d1b2e;
@@ -25,17 +28,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shell: #2b2b33;
-    --shell-edge: #1c1c22;
-    --ink: #e9e8f2;
     --muted: #a5a3b5;
-    --bezel: #15151b;
-    --bezel-text: #b9bace;
-    --key: #121217;
-    --key-on: #4a4960;
-    --key-text: #cfcee0;
-    --accent: #6d60f0;
-    --accent-on: #a39bff;
+    --accent: #7d71ff;
     --card: #1f1e29;
     --card-ink: #eeecf8;
     --line: #37354a;
@@ -182,8 +176,8 @@ a {
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--key);
+  color: var(--key-text);
   cursor: pointer;
 }
 
@@ -194,7 +188,7 @@ a {
 .addr-error {
   flex: none;
   padding: 0 16px 6px;
-  color: var(--danger);
+  color: #a3231a;
   font-size: 0.82rem;
 }
 
@@ -224,6 +218,12 @@ a {
 .stage {
   position: absolute;
   inset: 0;
+}
+
+/* 作品の「聞いて待つ」の入力欄。16px より小さいと、iPhone が入力の時に画面を拡大して、元に戻らなくなる */
+.stage input,
+.stage textarea {
+  font-size: 16px !important;
 }
 
 /* マウスのボタンで押している場所 */
@@ -341,6 +341,7 @@ a {
 /* ---- ボタン（下半分） ---- */
 
 .controls {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -455,7 +456,6 @@ a {
 }
 
 .round {
-  position: relative;
   flex: none;
   width: var(--round);
   height: var(--round);
@@ -465,8 +465,8 @@ a {
   justify-content: center;
   border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--ab);
+  color: var(--ab-text);
   font: inherit;
   font-weight: 800;
   font-size: 1.35rem;
@@ -483,21 +483,94 @@ a {
   opacity: 0.85;
 }
 
-.round-a {
-  transform: translateY(calc(var(--round) * -0.45));
-}
-
 .round.on {
-  background: var(--accent-on);
+  background: var(--ab-on);
   box-shadow: none;
-}
-
-.round-b.on {
   transform: translateY(3px);
 }
 
-.round-a.on {
-  transform: translateY(calc(var(--round) * -0.45 + 3px));
+/* 足したボタン: A・B より少し小さい、濃い灰色 */
+.round-custom {
+  width: calc(var(--round) * 0.82);
+  height: calc(var(--round) * 0.82);
+  background: var(--key);
+  color: var(--key-text);
+  font-size: 1.05rem;
+}
+
+.round-custom.on {
+  background: var(--key-on);
+}
+
+/* ---- 動かせるボタンの入れ物 ---- */
+
+.mv {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+
+/* A は B より上（右上がりの並び） */
+.mv-a {
+  top: calc(var(--round) * -0.45);
+}
+
+.mv-wide {
+  flex: 1;
+  max-width: 150px;
+}
+
+.mv-wide .pill {
+  flex: 1;
+}
+
+/* 足したボタンは、領域の中の好きな場所に置く（left・top は中心の位置） */
+.mv-abs {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}
+
+/* 並べ替え中: 中のボタンは押せず、上にかぶせた取っ手でつかんで動かす */
+.mv-edit {
+  outline: 2px dashed rgba(0, 0, 0, 0.45);
+  outline-offset: 3px;
+  border-radius: 12px;
+  z-index: 2;
+}
+
+.mv-grip {
+  position: absolute;
+  inset: -4px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.mv-remove {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #c0392b;
+  color: #fff;
+  cursor: pointer;
+}
+
+.mv-remove svg {
+  width: 14px;
+  height: 14px;
+}
+
+.controls.editing .ctl-extras {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 /* 横長のボタン: マウス左・スペース・マウス右 */
@@ -527,11 +600,6 @@ a {
   border-radius: 999px;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
-}
-
-.pill-wide {
-  flex: 1;
-  max-width: 150px;
 }
 
 .pill.on,
@@ -600,7 +668,7 @@ a {
 
 .bottom-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .nav-item {
@@ -656,6 +724,35 @@ a {
   to {
     opacity: 0.25;
   }
+}
+
+/* ボタンの追加・移動の間、メニューバーの代わりに出す */
+.editbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 54px;
+  padding: 6px 8px;
+}
+
+.editbar input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.editbar .btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* ---- 下から出るパネル（お気に入り・設定・作品の説明） ---- */

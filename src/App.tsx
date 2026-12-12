@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { AdBanner } from './components/AdBanner'
-import { Controls } from './components/Controls'
-import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, StopIcon } from './components/Icons'
+import { Controls, type EditHandlers } from './components/Controls'
+import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SpeakerIcon, StopIcon } from './components/Icons'
 import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
-import { useFavorites, useGoogleAuth } from './hooks'
+import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
 import { t } from './i18n'
-import { buildLayout, detectKeys, toDomKey, type DetectedKeys } from './keys'
+import { buildLayout, detectKeys, parseExtraKeys, toDomKey, type DetectedKeys } from './keys'
 import { parseProjectId } from './projectId'
 import {
   addScratchAssets,
@@ -17,15 +17,7 @@ import {
   type ProjectMeta,
   type ScaffoldingInstance,
 } from './scratch'
-import {
-  addHistory,
-  loadProjectConfig,
-  loadSettings,
-  saveProjectConfig,
-  saveSettings,
-  type ProjectConfig,
-  type Settings,
-} from './store'
+import { addHistory, loadSettings, saveSettings, type Pos, type Settings } from './store'
 
 type Phase =
   | { name: 'idle' }
@@ -52,10 +44,12 @@ export function App({ id }: { id: string | null }) {
   const [meta, setMeta] = useState<ProjectMeta | null>(null)
   const [detected, setDetected] = useState<DetectedKeys>({ keys: new Set(), unknown: false })
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const [config, setConfig] = useState<ProjectConfig>(() => loadProjectConfig(id ?? ''))
   const [sheet, setSheet] = useState<SheetName>(null)
   const [address, setAddress] = useState(id ?? '')
   const [badAddress, setBadAddress] = useState(false)
+  /** ボタンの追加・移動をしている */
+  const [editing, setEditing] = useState(false)
+  const [newKey, setNewKey] = useState('')
   /** マウスのボタンを押している間、ステージのどこを押しているかを見せる印 */
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const settingsRef = useRef(settings)
@@ -64,6 +58,8 @@ export function App({ id }: { id: string | null }) {
 
   const auth = useGoogleAuth()
   const favorites = useFavorites(auth.account !== null)
+  const buttons = useProjectConfig(id, auth.account !== null)
+  const config = buttons.config
 
   useEffect(() => {
     settingsRef.current = settings
@@ -92,6 +88,9 @@ export function App({ id }: { id: string | null }) {
         // クラウド変数（ハイスコアなど）は、この端末の中に保存する
         scaffolding.addCloudProvider(new engineModule.CloudVariables.LocalStorageProvider(`scratchplayer:cloud:${id}`))
         applySettings(scaffolding, settingsRef.current)
+        // iPhone は、本体の消音スイッチが入っていると Web の音が鳴らない。「再生」の扱いにすると鳴る（対応しているブラウザーだけ）
+        const audioSession = (navigator as { audioSession?: { type: string } }).audioSession
+        if (audioSession) audioSession.type = 'playback'
         scaffolding.vm.runtime.on('ASSET_PROGRESS', (finished, total) => {
           setPhase((p) =>
             p.name === 'loading' ? { name: 'loading', message: `${t('loadingAssets')} ${finished} / ${total}` } : p,
@@ -107,6 +106,21 @@ export function App({ id }: { id: string | null }) {
       }
     })()
   }, [id])
+
+  // 音は、画面に触れた時でないと出し始められない。ほかのアプリに切り替えた後などに止まることもあるので、
+  // どこに触れた時でも、止まっていれば動かし直す
+  useEffect(() => {
+    const resume = () => {
+      const context = engine.current?.audioEngine?.audioContext
+      if (context && context.state !== 'running') void context.resume()
+    }
+    document.addEventListener('pointerdown', resume, true)
+    document.addEventListener('touchend', resume, true)
+    return () => {
+      document.removeEventListener('pointerdown', resume, true)
+      document.removeEventListener('touchend', resume, true)
+    }
+  }, [])
 
   // 画面の大きさが変わったら、ステージの大きさを合わせ直す
   useEffect(() => {
@@ -186,9 +200,34 @@ export function App({ id }: { id: string | null }) {
     if (engine.current) applySettings(engine.current, next)
   }
 
-  const changeConfig = (next: ProjectConfig) => {
-    setConfig(next)
-    if (id) saveProjectConfig(id, next)
+  // ボタンの追加・移動
+  const edit: EditHandlers | null = useMemo(
+    () =>
+      editing
+        ? {
+            onMove: (key: string, pos: Pos) => buttons.change({ ...config, pos: { ...config.pos, [key]: pos } }),
+            onRemove: (key: string) => {
+              const pos = { ...config.pos }
+              delete pos[`k:${key}`]
+              buttons.change({ ...config, custom: config.custom.filter((k) => k !== key), pos })
+            },
+          }
+        : null,
+    [editing, buttons, config],
+  )
+
+  const addKeys = (e: FormEvent) => {
+    e.preventDefault()
+    const added = parseExtraKeys(newKey).filter((k) => !config.custom.includes(k))
+    if (added.length === 0) return
+    // 新しいボタンは、真ん中あたりに少しずつずらして置く（そこから好きな場所へ動かす）
+    const pos = { ...config.pos }
+    added.forEach((k, i) => {
+      const n = config.custom.length + i
+      pos[`k:${k}`] = { x: 0.3 + 0.2 * (n % 3), y: 0.3 + 0.2 * (Math.floor(n / 3) % 3) }
+    })
+    buttons.change({ ...config, custom: [...config.custom, ...added], pos })
+    setNewKey('')
   }
 
   // ページごと移る（実行部品をまっさらな状態で始めるため）
@@ -296,31 +335,68 @@ export function App({ id }: { id: string | null }) {
         </button>
       </div>
 
-      <Controls layout={layout} press={press} mouse={mouse} />
+      <Controls layout={layout} custom={config.custom} pos={config.pos} edit={edit} press={press} mouse={mouse} />
 
       <div className="bottom-dock">
         <AdBanner />
-        <nav className="bottom-nav">
-          <button type="button" className="nav-item" disabled={!loaded} onClick={greenFlag}>
-            <FlagIcon />
-            <span>{t('navStart')}</span>
-          </button>
-          <button type="button" className="nav-item" disabled={!loaded} onClick={() => engine.current?.stopAll()}>
-            <StopIcon />
-            <span>{t('navStop')}</span>
-          </button>
-          <button type="button" className="nav-item" onClick={() => setSheet('favorites')}>
-            <span className="nav-icon-wrap">
-              <HeartIcon filled={currentIsFavorite} />
-              {favorites.syncing && <span className="nav-busy" />}
-            </span>
-            <span>{t('navFavorites')}</span>
-          </button>
-          <button type="button" className="nav-item" onClick={() => setSheet('settings')}>
-            <GearIcon />
-            <span>{t('navSettings')}</span>
-          </button>
-        </nav>
+        {editing ? (
+          <form className="editbar" onSubmit={addKeys}>
+            <input
+              type="text"
+              value={newKey}
+              placeholder={t('addKeyHint')}
+              aria-label={t('addKey')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setNewKey(e.target.value)}
+            />
+            <button type="submit" className="btn btn-small" disabled={parseExtraKeys(newKey).length === 0}>
+              {t('addKey')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => buttons.change({ ...config, custom: [], pos: {} })}
+            >
+              {t('resetButtons')}
+            </button>
+            <button type="button" className="btn btn-small" onClick={() => setEditing(false)}>
+              {t('done')}
+            </button>
+          </form>
+        ) : (
+          <nav className="bottom-nav">
+            <button type="button" className="nav-item" disabled={!loaded} onClick={greenFlag}>
+              <FlagIcon />
+              <span>{t('navStart')}</span>
+            </button>
+            <button type="button" className="nav-item" disabled={!loaded} onClick={() => engine.current?.stopAll()}>
+              <StopIcon />
+              <span>{t('navStop')}</span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              aria-pressed={!settings.muted}
+              onClick={() => changeSettings({ ...settings, muted: !settings.muted })}
+            >
+              <SpeakerIcon muted={settings.muted} />
+              <span>{settings.muted ? t('navSoundOff') : t('navSoundOn')}</span>
+            </button>
+            <button type="button" className="nav-item" onClick={() => setSheet('favorites')}>
+              <span className="nav-icon-wrap">
+                <HeartIcon filled={currentIsFavorite} />
+                {(favorites.syncing || buttons.syncing) && <span className="nav-busy" />}
+              </span>
+              <span>{t('navFavorites')}</span>
+            </button>
+            <button type="button" className="nav-item" onClick={() => setSheet('settings')}>
+              <GearIcon />
+              <span>{t('navSettings')}</span>
+            </button>
+          </nav>
+        )}
       </div>
 
       {sheet === 'favorites' && (
@@ -342,7 +418,13 @@ export function App({ id }: { id: string | null }) {
           config={config}
           auth={auth}
           onSettings={changeSettings}
-          onConfig={changeConfig}
+          syncing={buttons.syncing}
+          syncFailed={buttons.syncFailed}
+          onConfig={buttons.change}
+          onEdit={() => {
+            setSheet(null)
+            setEditing(true)
+          }}
           onClose={() => setSheet(null)}
         />
       )}

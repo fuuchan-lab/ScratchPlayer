@@ -16,12 +16,46 @@ export interface Settings {
   muted: boolean
 }
 
-/** 作品ごとのボタンの指定（空は自動） */
+export interface Pos {
+  x: number
+  y: number
+}
+
+/**
+ * 作品ごとのボタンの指定（空は自動）。
+ * pos は、ボタンを動かした先。キーは 'dpad'・'a'・'b'・'space'・'mouseL'・'mouseR'（元の場所からのずれ）と、
+ * 足したボタン 'k:キー名'（中心の位置）。どちらも、ボタンの領域の幅・高さに対する割合で持つ（画面の大きさが違う端末でも同じ見た目になる）
+ */
 export interface ProjectConfig {
   padMode: 'auto' | 'arrows' | 'wasd'
   keyA: string
   keyB: string
-  extra: string
+  /** 足したボタンのキー */
+  custom: string[]
+  pos: Record<string, Pos>
+  /** 最後に変えた時刻（端末どうしで、新しいほうを採る）。0 は、まだ何も変えていない */
+  updatedAt: number
+}
+
+export const DEFAULT_PROJECT_CONFIG: ProjectConfig = { padMode: 'auto', keyA: '', keyB: '', custom: [], pos: {}, updatedAt: 0 }
+
+/** 保存してあった値（端末・ドライブ）を、今の形に整える */
+export function normalizeProjectConfig(raw: unknown): ProjectConfig {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ProjectConfig>
+  const pos: Record<string, Pos> = {}
+  if (r.pos && typeof r.pos === 'object') {
+    for (const [key, value] of Object.entries(r.pos)) {
+      if (value && Number.isFinite(value.x) && Number.isFinite(value.y)) pos[key] = { x: value.x, y: value.y }
+    }
+  }
+  return {
+    padMode: r.padMode === 'arrows' || r.padMode === 'wasd' ? r.padMode : 'auto',
+    keyA: typeof r.keyA === 'string' ? r.keyA : '',
+    keyB: typeof r.keyB === 'string' ? r.keyB : '',
+    custom: Array.isArray(r.custom) ? r.custom.filter((k): k is string => typeof k === 'string') : [],
+    pos,
+    updatedAt: Number.isFinite(r.updatedAt) ? (r.updatedAt as number) : 0,
+  }
 }
 
 const HISTORY_KEY = 'scratchplayer:history'
@@ -71,7 +105,7 @@ export function saveSettings(settings: Settings) {
 }
 
 export function loadProjectConfig(id: string): ProjectConfig {
-  return { padMode: 'auto', keyA: '', keyB: '', extra: '', ...read<Partial<ProjectConfig>>(`scratchplayer:proj:${id}`, {}) }
+  return normalizeProjectConfig(read<unknown>(`scratchplayer:proj:${id}`, null))
 }
 
 export function saveProjectConfig(id: string, config: ProjectConfig) {

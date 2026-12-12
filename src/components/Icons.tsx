@@ -41,6 +41,18 @@ export const GearIcon = () => (
   </svg>
 )
 
+/** 音: スピーカー。切っている時は斜線を引く */
+export const SpeakerIcon = ({ muted }: { muted: boolean }) => (
+  <svg {...base}>
+    <path d="M3 9.5h3.6L11.5 5v14l-4.9-4.5H3z" fill="currentColor" />
+    {muted ? (
+      <path d="M4 3.5l16.5 17" fill="none" stroke="#ec5959" strokeWidth="2.6" strokeLinecap="round" />
+    ) : (
+      <path d="M14.6 8.6a4.6 4.6 0 0 1 0 6.8M17.3 5.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    )}
+  </svg>
+)
+
 export const CloseIcon = () => (
   <svg {...base} width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
     <path d="M6 6l12 12M18 6L6 18" />
