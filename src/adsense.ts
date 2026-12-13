@@ -1,7 +1,7 @@
 // 画面の下の Google AdSense 広告。ID を入れるまでは何も表示しない（場所も取らない）。
 // AdSense の管理画面で発行した「パブリッシャー ID」と「広告ユニットの ID」を入れてください。
 export const ADSENSE_CLIENT: string = 'ca-pub-0807456611167337' // 例: 'ca-pub-1234567890123456'
-export const ADSENSE_SLOT: string = '' // ScratchPlayer 用の広告ユニットを AdSense で作って、その ID を入れる（空の間は広告を出さない）
+export const ADSENSE_SLOT: string = '3877817510' // 広告ユニット「S-Player」（固定 320x50）。空にすると広告を出さない
 
 const APP_FLAG_KEY = 'opened-from-android-app'
 

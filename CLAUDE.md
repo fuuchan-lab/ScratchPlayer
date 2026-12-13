@@ -17,7 +17,7 @@
 - だんまりにしない: 長く裏に置いた後（3 時間以上）に戻った時、描画（WebGL）を端末に取り上げられた時、スタート・ストップを押しても実行部品が進まない時は、ページを読み直す（`reloadOnce`。同じ作品が開く）
 - ボタンは作品ごとに足せて、場所も動かせる（設定 →「ボタンを追加・移動する」）。端末に保存し、ログイン中はドライブの `buttons.json` と合わせる（`useProjectConfig`）
 - Google ログイン（ほかのアプリと同じ GIS トークン方式、LeadLog と同じ OAuth クライアント）で、お気に入りを利用者のドライブの `ScratchPlayer` フォルダーに保存。ドライブとの通信中は砂時計
-- 広告: メニューバーの上に 320x50 の AdSense。ホワイトリストのアカウント（`src/adsOff.ts`、ハッシュ）と Android アプリ（TWA、有償）の中では出さない。`src/adsense.ts` の `ADSENSE_SLOT` が空の間は出ない
+- 広告: メニューバーの上に 320x50 の AdSense。ホワイトリストのアカウント（`src/adsOff.ts`、ハッシュ）と Android アプリ（TWA、有償）の中では出さない。広告ユニットは「S-Player」（`src/adsense.ts` の `ADSENSE_SLOT`。空にすると出ない）。届かない時は枠ごと消す
 - 日本語・英語の両対応（`src/i18n.ts`）。プライバシーポリシーは `public/privacy.html`（日英）
 - Android は Play Store で有償アプリとして出す（`android/`、パッケージ net.doitmyself.scratchplayer）
 
