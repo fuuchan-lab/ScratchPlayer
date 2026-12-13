@@ -22,6 +22,8 @@ try {
   $env:BUBBLEWRAP_KEY_PASSWORD = $pw
   Set-Location $here
   $bw = "C:\Users\user\.bubblewrap\cli\node_modules\.bin\bubblewrap.cmd"
+  # 前のビルドの Gradle が裏に残っていると、ファイルをつかんだままで update が失敗する（EBUSY）ので、先に止める
+  if (Test-Path (Join-Path $here "gradlew.bat")) { & (Join-Path $here "gradlew.bat") --stop | Out-Null }
   & $bw update --skipVersionUpgrade
   if ($LASTEXITCODE -ne 0) { throw "update に失敗しました" }
   & $bw build --skipPwaValidation
