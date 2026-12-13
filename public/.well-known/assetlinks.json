@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.doitmyself.scratchplayer",
+      "sha256_cert_fingerprints": [
+        "21:3E:7C:C4:CC:D3:A0:7E:51:22:31:14:71:55:F1:8B:FC:FB:58:F4:6E:27:48:46:7F:AF:63:42:F9:21:DB:84"
+      ]
+    }
+  }
+]
