@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Feature graphic</title>
+<!-- Google Play のフィーチャーグラフィック（1024×500）。ブラウザで開いて 1024×500 で撮る。?lang=en で英語 -->
+<style>
+  html, body { margin: 0; }
+  body {
+    width: 1024px; height: 500px; overflow: hidden; display: flex; align-items: center; gap: 52px; padding: 0 64px; box-sizing: border-box;
+    background: linear-gradient(160deg, #d6d3ca 0%, #c9c6bd 55%, #b4b1a8 100%); color: #23232e;
+    font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+  }
+  img { width: 280px; height: 280px; flex: none; border-radius: 20%; box-shadow: 0 14px 30px rgba(0, 0, 0, .3); }
+  h1 { margin: 0 0 16px; font-size: 52px; line-height: 1.15; white-space: nowrap; }
+  p { margin: 0; font-size: 28px; line-height: 1.55; color: #44444f; }
+  .dots { margin-top: 26px; display: flex; gap: 14px; align-items: center; }
+  .dots i { width: 46px; height: 46px; border-radius: 50%; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
+  .dots span { margin-left: 10px; font-size: 22px; color: #55555f; }
+</style>
+</head>
+<body>
+  <img src="../../public/icon-512.png" alt="">
+  <div>
+    <h1 id="h">スクラッチプレーヤー</h1>
+    <p id="p">Scratch の作品を、縦持ちのスマホで。<br>十字キーと 4 色のボタンで遊べます。</p>
+    <div class="dots"><i style="background:#2f6bd6"></i><i style="background:#2f9e52"></i><i style="background:#d8332f"></i><i style="background:#f0c02c"></i><span id="s">非公式プレーヤー</span></div>
+  </div>
+  <script>
+    if (new URLSearchParams(location.search).get('lang') === 'en') {
+      document.documentElement.lang = 'en'
+      h.textContent = 'ScratchPlayer'
+      p.innerHTML = 'Play Scratch projects on a phone held upright,<br>with a D-pad and four buttons.'
+      s.textContent = 'Unofficial player'
+    }
+  </script>
+</body>
+</html>

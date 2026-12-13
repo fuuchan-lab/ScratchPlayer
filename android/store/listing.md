@@ -53,3 +53,28 @@ Tap the heart to keep the projects you like. Sign in with Google to save the lis
 - No ads in the app version
 
 Scratch is a trademark of the Scratch Foundation. This app is unofficial and is not affiliated with the Scratch Foundation or MIT. Projects belong to their authors. Only shared projects can be played.
+
+## 画像
+
+- アプリアイコン（512×512）: `store/icon-512.png`（`public/icon-512.png` と同じもの）
+- フィーチャーグラフィック（1024×500）: `store/feature-graphic-ja-1024x500.png` / `store/feature-graphic-en-1024x500.png`（`store/feature.html` を 1024×500 で撮ったもの。`?lang=en` で英語）
+- スマートフォンのスクリーンショット（1170×2340、1:2）。日本語は `screenshot-ja-…`、英語は `screenshot-en-…`
+  - `1-play.png`（作品を遊んでいる画面）
+  - `2-settings.png`（設定）
+  - `3-edit.png`（ボタンの追加・移動）
+  - `4-home.png`（最初の画面）
+- 写っている作品は「Appel」（griffpatch 作、Scratch で共有されている作品。題名と作者名が画面に出ている）。ほかの作品に差し替える時は、他社のキャラクターや商標が写らないものを選ぶ
+
+## Play Console で答える項目（案。画面の説明を読んで最終判断する）
+
+- アプリの種類: アプリ（ゲームではない） / カテゴリ: エンタメ / **有料**（作成時に選ぶ。無料にしたものは、あとから有料に変えられない）
+- 広告: **なし**（アプリの中では広告を出さない）
+- アプリのアクセス権: すべての機能がログインなしで使える（Google ログインは、お気に入りとボタン配置をドライブに保存する時だけ）
+- 対象年齢: **13 歳以上** だけを選ぶ（12 歳以下を含めると「ファミリー ポリシー」の対象になり、要件が増える）
+- コンテンツのレーティング: アプリ自体に暴力・性的な内容はない。ただし **ほかの利用者が作った作品（Scratch で共有されているもの）を表示する**。質問票の「ユーザーが作ったコンテンツの共有・表示」には「はい」と答える。作品の管理と通報の窓口は Scratch 側（各作品のページの「報告」）
+- データ セーフティ:
+  - 収集するデータ = 名前・プロフィール写真（Google ログインをした場合だけ。メールアドレスは取得しない）
+  - お気に入りとボタン配置は、本人の端末と、ログインした場合は本人の Google ドライブ（`ScratchPlayer` フォルダー）にだけ保存。開発者のサーバーには保存しない
+  - 開いた作品の番号は、作品を取得するために Scratch と TurboWarp のサーバーに送られる（識別情報なし）
+  - 通信は暗号化。削除は本人が可能（アプリで削除、またはドライブの `ScratchPlayer` フォルダーを削除）
+- プライバシー ポリシー: https://scratch.doitmyself.net/privacy.html
