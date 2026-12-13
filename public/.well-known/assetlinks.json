@@ -5,6 +5,9 @@
       "namespace": "android_app",
       "package_name": "net.doitmyself.scratchplayer",
       "sha256_cert_fingerprints": [
+        "49:56:C1:F1:07:19:C1:FD:4D:94:E7:D9:52:EC:EB:4D:1A:F5:EB:02:3B:40:A5:60:C5:1C:7B:E3:B1:A8:69:86",
+        "80:57:73:30:8F:39:96:0F:34:6A:4C:FB:38:C1:72:7D:64:90:F4:41:45:01:74:B5:F1:06:19:EA:F1:74:D9:3C",
+        "42:CC:81:70:0C:76:E8:57:A5:41:F9:9E:38:9D:9C:4F:B6:F9:D4:17:0C:FE:1D:90:4B:2B:29:40:44:AA:40:F3",
         "21:3E:7C:C4:CC:D3:A0:7E:51:22:31:14:71:55:F1:8B:FC:FB:58:F4:6E:27:48:46:7F:AF:63:42:F9:21:DB:84"
       ]
     }
