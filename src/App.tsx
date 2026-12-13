@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AdBanner } from './components/AdBanner'
 import { Controls, type EditHandlers, type TrackpadHandlers } from './components/Controls'
-import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SearchIcon, SpeakerIcon, StopIcon } from './components/Icons'
+import { CloseIcon, FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SearchIcon, SpeakerIcon, StopIcon } from './components/Icons'
+import { SearchPanel } from './components/SearchPanel'
 import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
 import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
@@ -65,6 +66,11 @@ export function App({ id }: { id: string | null }) {
   const [sheet, setSheet] = useState<SheetName>(null)
   const [address, setAddress] = useState(id ?? '')
   const [badAddress, setBadAddress] = useState(false)
+  /** 作品を探している（アドレスバーとメニューバーの間が、検索の画面になる） */
+  const [searching, setSearching] = useState(false)
+  /** 欄に入れている言葉と、実際に探している言葉 */
+  const [queryText, setQueryText] = useState('')
+  const [query, setQuery] = useState('')
   /** ボタンの追加・移動をしている */
   const [editing, setEditing] = useState(false)
   const [newKey, setNewKey] = useState('')
@@ -356,8 +362,9 @@ export function App({ id }: { id: string | null }) {
 
   const submitAddress = (e: FormEvent) => {
     e.preventDefault()
-    const next = parseProjectId(address)
+    const next = parseProjectId(searching ? queryText : address)
     if (next) open(next)
+    else if (searching) setQuery(queryText.trim())
     else setBadAddress(true)
   }
 
@@ -381,37 +388,63 @@ export function App({ id }: { id: string | null }) {
     [id, meta],
   )
   const currentIsFavorite = id !== null && isFavorite(favorites.list, id)
-  // 欄に番号でも URL でもない言葉が入っていれば、それで探す
-  const words = parseProjectId(address) ? '' : address.trim()
-  const searchUrl = `https://scratch.mit.edu/search/projects?q=${encodeURIComponent(words)}`
 
   return (
-    <div className="console">
+    <div className={`console${searching ? ' searching' : ''}`}>
       <form className="addr" onSubmit={submitAddress}>
-        {/* Scratch のサイトの作品検索を開く。見つけた作品の URL を、右の欄に貼り付けると読み込む */}
-        <a className="addr-go" href={searchUrl} target="_blank" rel="noopener" aria-label={t('search')} title={t('search')}>
-          <SearchIcon />
-        </a>
+        {/* 作品を探す画面を開く・閉じる。開いている間、右の欄は探す言葉を入れる欄になる */}
+        <button
+          type="button"
+          className={`addr-go${searching ? ' on' : ''}`}
+          aria-label={searching ? t('searchClose') : t('search')}
+          aria-pressed={searching}
+          onClick={() => {
+            setBadAddress(false)
+            setSearching(!searching)
+          }}
+        >
+          {searching ? <CloseIcon /> : <SearchIcon />}
+        </button>
         <label className="addr-box">
-          <span className="addr-prefix" aria-hidden="true">
-            projects/
-          </span>
-          <input
-            type="text"
-            inputMode="numeric"
-            enterKeyHint="go"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-label={t('addrLabel')}
-            placeholder={t('addrPlaceholder')}
-            value={address}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => changeAddress(e.target.value)}
-            onPaste={(e) => pasteAddress(e.clipboardData.getData('text'))}
-          />
+          {!searching && (
+            <span className="addr-prefix" aria-hidden="true">
+              projects/
+            </span>
+          )}
+          {searching ? (
+            <input
+              key="search"
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              autoFocus
+              aria-label={t('search')}
+              placeholder={t('searchPlaceholder')}
+              value={queryText}
+              onChange={(e) => setQueryText(e.target.value)}
+              onPaste={(e) => pasteAddress(e.clipboardData.getData('text'))}
+            />
+          ) : (
+            <input
+              key="address"
+              type="text"
+              inputMode="numeric"
+              enterKeyHint="go"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label={t('addrLabel')}
+              placeholder={t('addrPlaceholder')}
+              value={address}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => changeAddress(e.target.value)}
+              onPaste={(e) => pasteAddress(e.clipboardData.getData('text'))}
+            />
+          )}
         </label>
-        <button type="submit" className="addr-go" aria-label={t('go')} disabled={address.trim() === ''}>
+        <button type="submit" className="addr-go" aria-label={searching ? t('search') : t('go')} disabled={!searching && address.trim() === ''}>
           <GoIcon />
         </button>
       </form>
@@ -420,6 +453,8 @@ export function App({ id }: { id: string | null }) {
           {t('badId')}
         </p>
       )}
+
+      {searching && <SearchPanel key={query} query={query} onOpen={open} />}
 
       <div className="bezel">
         <div className="stage-wrap" onPointerDownCapture={rememberTouch} onPointerMoveCapture={rememberTouch}>

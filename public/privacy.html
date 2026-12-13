@@ -26,6 +26,7 @@
 
     <h2>外部のサービス</h2>
     <p>作品を読み込む時に、Scratch（scratch.mit.edu）と、作品の情報を取るための TurboWarp の中継（trampoline.turbowarp.org）に、プロジェクト番号を送ります。これらのサービスには、通常のウェブの閲覧と同じく IP アドレスなどが伝わります。</p>
+<p>作品を探す時は、入れた言葉を、作者が用意した中継（Cloudflare Workers）を通して Scratch の検索に送ります。中継は、言葉と結果を保存しません（同じ検索の結果を 10 分ほど使い回すだけです）。</p>
 
     <h2>広告</h2>
     <p>ウェブ版では Google AdSense の広告を表示することがあります。Google などの第三者配信事業者は、Cookie を使って、利用者の過去のアクセス情報に基づいた広告を配信することがあります。パーソナライズ広告は <a href="https://www.google.com/settings/ads">Google の広告設定</a>で無効にできます。</p>
@@ -46,6 +47,7 @@
 
     <h2>Third-party services</h2>
     <p>To load a project, the project ID is sent to Scratch (scratch.mit.edu) and to the TurboWarp relay used to fetch project information (trampoline.turbowarp.org). As with any web browsing, these services receive your IP address and similar information.</p>
+<p>When you search for projects, the words you type are sent to Scratch's search through a relay run by the author (Cloudflare Workers). The relay does not store your words or the results (it only reuses the result of the same search for about 10 minutes).</p>
 
     <h2>Advertising</h2>
     <p>The web version may show Google AdSense ads. Third-party vendors, including Google, may use cookies to serve ads based on your prior visits. You can opt out of personalized advertising in <a href="https://www.google.com/settings/ads">Google Ads Settings</a>.</p>

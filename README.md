@@ -31,6 +31,7 @@ npm run build    # dist/ に出力
 - 実行: [TurboWarp scaffolding](https://github.com/TurboWarp/scaffolding)（MPL-2.0）。ビルド済みの 1 ファイルを `public/vendor/` にコピーして `<script>` で読む（`scripts/copy-vendor.mjs`）
 - 作品の取得: 題名とデータ取得用のトークンは、TurboWarp が開発者向けに案内している中継 `trampoline.turbowarp.org` から（Scratch の API は、ほかのサイトから直接呼べないため）。作品のデータと絵・音は Scratch のサーバーから
 - 実行部品はページに 1 つしか置けないので、別の作品へは、ページを読み直して移る（`?id=`）
+- 作品の検索: Scratch の検索 API は、ほかのサイトから直接呼べないので、Cloudflare Workers の中継（`worker/`）を通す。`cd worker && npx wrangler deploy`
 - Android アプリ（Play Store、TWA）は `android/README.md`
 
 ## おことわり
