@@ -9,10 +9,10 @@ import { CloseIcon, HeartIcon, Hourglass } from './Icons'
 const REPO_URL = 'https://github.com/fuuchan-lab/ScratchPlayer'
 
 /** 下から出るパネル */
-function Sheet({ title, sub, onClose, children }: { title: string; sub?: string; onClose(): void; children: ReactNode }) {
+function Sheet({ title, sub, full, onClose, children }: { title: string; sub?: string; full?: boolean; onClose(): void; children: ReactNode }) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className={`sheet${full ? ' sheet-full' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <div>
             <h2>{title}</h2>
@@ -67,6 +67,22 @@ function ProjectRow({ item, removeLabel, onRemove }: { item: ProjectRef; removeL
         </span>
       </a>
       <button type="button" className="iconbtn" aria-label={removeLabel} onClick={onRemove}>
+        <CloseIcon />
+      </button>
+    </li>
+  )
+}
+
+/** お気に入りの 1 枚。絵をタップすると、その作品に切り替わる */
+function ProjectCard({ item, active, removeLabel, onRemove }: { item: ProjectRef; active: boolean; removeLabel: string; onRemove(): void }) {
+  return (
+    <li className={active ? 'card-active' : undefined}>
+      <a href={`./?id=${item.id}`}>
+        {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="thumb-empty" />}
+        <span className="row-title">{item.title || `#${item.id}`}</span>
+        <span className="muted">{item.author}</span>
+      </a>
+      <button type="button" className="card-remove" aria-label={removeLabel} onClick={onRemove}>
         <CloseIcon />
       </button>
     </li>
@@ -134,7 +150,7 @@ export function FavoritesSheet(props: FavoritesProps) {
   const shown = visibleFavorites(props.favorites)
   const { current } = props
   return (
-    <Sheet title={t('navFavorites')} onClose={props.onClose}>
+    <Sheet title={t('favTitle')} full onClose={props.onClose}>
       {current && (
         <button type="button" className="btn btn-ghost btn-fav" onClick={() => props.onToggle(current)}>
           <HeartIcon filled={props.isCurrentFavorite} size={22} />
@@ -154,9 +170,15 @@ export function FavoritesSheet(props: FavoritesProps) {
       )}
 
       {shown.length > 0 ? (
-        <ul className="rows">
+        <ul className="cards">
           {shown.map((item) => (
-            <ProjectRow key={item.id} item={item} removeLabel={t('favRemoveOne')} onRemove={() => props.onToggle(item)} />
+            <ProjectCard
+              key={item.id}
+              item={item}
+              active={item.id === current?.id}
+              removeLabel={t('favRemoveOne')}
+              onRemove={() => props.onToggle(item)}
+            />
           ))}
         </ul>
       ) : (

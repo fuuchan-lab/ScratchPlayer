@@ -183,6 +183,10 @@ a {
   cursor: pointer;
 }
 
+a.addr-go {
+  text-decoration: none;
+}
+
 .addr-go:disabled {
   opacity: 0.4;
 }
@@ -247,8 +251,32 @@ a {
   display: none;
 }
 
+.caption-row {
+  display: flex;
+  align-items: center;
+}
+
+/* 題名の横のハート: 1 回押すだけで、今の作品をお気に入りに入れる・外す */
+.caption-heart {
+  flex: none;
+  width: 40px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--bezel-text);
+  cursor: pointer;
+}
+
+.caption-heart.on {
+  color: #ff5a6e;
+}
+
 .caption {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 30px;
   display: flex;
   align-items: center;
@@ -851,6 +879,15 @@ a {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* 全画面のパネル（お気に入り）。ゲームの画面もボタンも隠す */
+.sheet-full {
+  max-width: none;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+}
+
 .sheet-head {
   flex: none;
   display: flex;
@@ -980,6 +1017,79 @@ a {
   object-fit: cover;
   border-radius: 8px;
   background: var(--field);
+}
+
+/* お気に入りのカード（2 列） */
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.cards li {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.cards li.card-active {
+  outline: 3px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.cards a {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cards a > span {
+  padding: 0 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cards .muted {
+  font-size: 0.8rem;
+}
+
+.cards img,
+.cards .thumb-empty {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 0;
+  margin-bottom: 6px;
+  background: var(--field);
+}
+
+.card-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+
+.card-remove svg {
+  width: 16px;
+  height: 16px;
 }
 
 .row-text {

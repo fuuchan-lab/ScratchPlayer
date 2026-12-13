@@ -59,6 +59,13 @@ export const CloseIcon = () => (
   </svg>
 )
 
+export const SearchIcon = () => (
+  <svg {...base} width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="M15.5 15.5 21 21" />
+  </svg>
+)
+
 export const GoIcon = () => (
   <svg {...base} width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
     <path d="M5 12h13M13 6l6 6-6 6" />

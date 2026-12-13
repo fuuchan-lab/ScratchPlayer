@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AdBanner } from './components/AdBanner'
 import { Controls, type EditHandlers, type TrackpadHandlers } from './components/Controls'
-import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SpeakerIcon, StopIcon } from './components/Icons'
+import { FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SearchIcon, SpeakerIcon, StopIcon } from './components/Icons'
 import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
 import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
@@ -381,10 +381,17 @@ export function App({ id }: { id: string | null }) {
     [id, meta],
   )
   const currentIsFavorite = id !== null && isFavorite(favorites.list, id)
+  // 欄に番号でも URL でもない言葉が入っていれば、それで探す
+  const words = parseProjectId(address) ? '' : address.trim()
+  const searchUrl = `https://scratch.mit.edu/search/projects?q=${encodeURIComponent(words)}`
 
   return (
     <div className="console">
       <form className="addr" onSubmit={submitAddress}>
+        {/* Scratch のサイトの作品検索を開く。見つけた作品の URL を、右の欄に貼り付けると読み込む */}
+        <a className="addr-go" href={searchUrl} target="_blank" rel="noopener" aria-label={t('search')} title={t('search')}>
+          <SearchIcon />
+        </a>
         <label className="addr-box">
           <span className="addr-prefix" aria-hidden="true">
             projects/
@@ -448,10 +455,23 @@ export function App({ id }: { id: string | null }) {
             </div>
           )}
         </div>
-        <button type="button" className="caption" disabled={!meta} onClick={() => setSheet('info')}>
-          <span className="caption-title">{meta ? meta.title || `#${id}` : t('appName')}</span>
-          {meta?.author && <span className="caption-author">{meta.author}</span>}
-        </button>
+        <div className="caption-row">
+          {current && (
+            <button
+              type="button"
+              className={`caption-heart${currentIsFavorite ? ' on' : ''}`}
+              aria-label={t('favToggle')}
+              aria-pressed={currentIsFavorite}
+              onClick={() => favorites.toggle(current)}
+            >
+              <HeartIcon filled={currentIsFavorite} size={22} />
+            </button>
+          )}
+          <button type="button" className="caption" disabled={!meta} onClick={() => setSheet('info')}>
+            <span className="caption-title">{meta ? meta.title || `#${id}` : t('appName')}</span>
+            {meta?.author && <span className="caption-author">{meta.author}</span>}
+          </button>
+        </div>
       </div>
 
       <Controls layout={layout} custom={config.custom} pos={config.pos} edit={edit} press={press} mouse={mouse} trackpad={trackpad} />
