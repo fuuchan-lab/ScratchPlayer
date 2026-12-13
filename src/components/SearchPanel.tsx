@@ -11,30 +11,37 @@ const SEARCH_API = (
 interface Page {
   items: ProjectRef[]
   more: boolean
+  /** 続きを読む時の offset */
+  next: number
 }
 
 async function fetchPage(query: string, offset: number, signal: AbortSignal): Promise<Page> {
   const res = await fetch(`${SEARCH_API}/search?q=${encodeURIComponent(query)}&offset=${offset}&lang=${lang}`, { signal })
   if (!res.ok) throw new Error(`search-${res.status}`)
   const data = (await res.json()) as Partial<Page>
-  return { items: Array.isArray(data.items) ? data.items : [], more: data.more === true }
+  const items = Array.isArray(data.items) ? data.items : []
+  return { items, more: data.more === true, next: typeof data.next === 'number' ? data.next : offset + items.length }
 }
 
 /**
  * 作品を探す画面。アドレスバーとメニューバーの間に出す（その間、ゲームの画面とボタンは隠す）。
  * Scratch のサイトは、ほかのサイトの中に埋め込めない（X-Frame-Options）ので、検索の結果をこのアプリの画面として並べる。
- * query が空の時は、人気のゲームを出す。
+ * query が空の時は、人気の作品を出す。
  */
 export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: string): void }) {
   const [items, setItems] = useState<ProjectRef[]>([])
   const [more, setMore] = useState(false)
   const [state, setState] = useState<'loading' | 'done' | 'failed'>('loading')
   const abort = useRef<AbortController | null>(null)
+  const next = useRef(0)
+  const busy = useRef(false)
+  const sentinel = useRef<HTMLDivElement | null>(null)
 
   const load = (offset: number) => {
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
+    busy.current = true
     if (offset > 0) setState('loading')
     fetchPage(query, offset, controller.signal)
       .then((page) => {
@@ -44,12 +51,15 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
           const seen = new Set(base.map((p) => p.id))
           return [...base, ...page.items.filter((p) => !seen.has(p.id))]
         })
+        next.current = page.next
+        busy.current = false
         setMore(page.more)
         setState('done')
       })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return
         console.error('[search]', e)
+        busy.current = false
         setState('failed')
       })
   }
@@ -61,6 +71,21 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
     return () => abort.current?.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 一覧の終わりが近づいたら、続きを自動で読み込む（何ページでも続けて見られる）
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !more || state !== 'done') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !busy.current) load(next.current)
+      },
+      { root: el.parentElement, rootMargin: '600px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [more, state, items.length])
 
   const siteUrl = `https://scratch.mit.edu/search/projects?q=${encodeURIComponent(query)}`
 
@@ -92,8 +117,9 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
         </p>
       )}
       {state === 'done' && items.length === 0 && <p className="muted">{t('searchEmpty')}</p>}
+      {state === 'done' && more && <div ref={sentinel} aria-hidden="true" />}
       {state === 'done' && more && (
-        <button type="button" className="btn btn-ghost" onClick={() => load(items.length)}>
+        <button type="button" className="btn btn-ghost" onClick={() => load(next.current)}>
           {t('searchMore')}
         </button>
       )}
@@ -101,6 +127,11 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
         <p className="error" role="alert">
           {t('searchFailed')}
         </p>
+      )}
+      {state === 'failed' && items.length > 0 && (
+        <button type="button" className="btn btn-ghost" onClick={() => load(next.current)}>
+          {t('searchMore')}
+        </button>
       )}
       <a className="browser-site" href={siteUrl} target="_blank" rel="noopener">
         {t('searchOnSite')}

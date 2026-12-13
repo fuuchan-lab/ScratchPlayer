@@ -364,7 +364,11 @@ export function App({ id }: { id: string | null }) {
     e.preventDefault()
     const next = parseProjectId(searching ? queryText : address)
     if (next) open(next)
-    else if (searching) setQuery(queryText.trim())
+    else if (searching) {
+      setQuery(queryText.trim())
+      // 文字のキーボードを閉じて、結果を広く見せる
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    }
     else setBadAddress(true)
   }
 
@@ -400,6 +404,8 @@ export function App({ id }: { id: string | null }) {
           aria-pressed={searching}
           onClick={() => {
             setBadAddress(false)
+            // 探している間は、作品を止める（音も止まる）。戻ったらスタートで始め直す
+            if (!searching) stop()
             setSearching(!searching)
           }}
         >
@@ -419,7 +425,6 @@ export function App({ id }: { id: string | null }) {
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              autoFocus
               aria-label={t('search')}
               placeholder={t('searchPlaceholder')}
               value={queryText}
