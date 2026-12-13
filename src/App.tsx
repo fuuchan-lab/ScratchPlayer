@@ -26,6 +26,22 @@ type Phase =
 
 type SheetName = 'favorites' | 'settings' | 'info' | null
 
+/** これより長く裏に置いていたら、戻った時に読み直す */
+const LONG_AWAY_MS = 3 * 60 * 60 * 1000
+const RELOADED_KEY = 'scratchplayer:reloaded-at'
+
+/** ページを読み直す。読み直しても直らない時に繰り返さないよう、直前に読み直していたら何もしない */
+function reloadOnce() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0)
+    if (Date.now() - last < 20_000) return
+    sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+  } catch {
+    // 保存できない時も、読み直しはする
+  }
+  location.reload()
+}
+
 function applySettings(scaffolding: ScaffoldingInstance, settings: Settings) {
   scaffolding.vm.setFramerate?.(settings.fps60 ? 60 : 30)
   scaffolding.vm.setInterpolation?.(settings.interpolation)
@@ -38,6 +54,10 @@ export function App({ id }: { id: string | null }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const engine = useRef<ScaffoldingInstance | null>(null)
   const started = useRef(false)
+  /** 実行部品が最後に 1 コマ進んだ時刻 */
+  const stepAt = useRef(0)
+  const everStarted = useRef(false)
+  const watchRef = useRef<() => void>(() => {})
   const [phase, setPhase] = useState<Phase>(id ? { name: 'loading', message: t('loadingEngine') } : { name: 'idle' })
   const [meta, setMeta] = useState<ProjectMeta | null>(null)
   const [detected, setDetected] = useState<DetectedKeys>({ keys: new Set(), unknown: false })
@@ -103,6 +123,10 @@ export function App({ id }: { id: string | null }) {
             setPhase((p) => (p.name === 'loading' ? { name: 'loading', message: `${t('loadingAssets')} ${done} / ${all}` } : p))
           })
         })
+        // 実行部品が動いている印。1 コマ進むたびに時刻を控える（だんまりの見張りに使う）
+        scaffolding.vm.runtime.on('AFTER_EXECUTE', () => {
+          stepAt.current = performance.now()
+        })
         engine.current = scaffolding
 
         await scaffolding.loadProject(data)
@@ -126,6 +150,37 @@ export function App({ id }: { id: string | null }) {
     return () => {
       document.removeEventListener('pointerdown', resume, true)
       document.removeEventListener('touchend', resume, true)
+    }
+  }, [])
+
+  // 長い間ほかのアプリの裏に置くと、端末が描画や実行を止めてしまい、戻ってもボタンが効かなくなることがある。
+  // その時は、ページを読み直して元に戻す（同じ作品が開く）
+  useEffect(() => {
+    const stage = stageRef.current
+    let hiddenAt: number | null = document.visibilityState === 'hidden' ? Date.now() : null
+    let lost = false
+    const onLost = () => {
+      lost = true
+      if (document.visibilityState === 'visible') reloadOnce()
+    }
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') {
+        hiddenAt ??= Date.now()
+        return
+      }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt
+      hiddenAt = null
+      if (lost || away >= LONG_AWAY_MS) reloadOnce()
+      else if (away > 0) watchRef.current()
+    }
+    // 描画（WebGL）を端末に取り上げられた時。このイベントは親に伝わらないので、取り込みの段階で受ける
+    stage?.addEventListener('webglcontextlost', onLost, true)
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      stage?.removeEventListener('webglcontextlost', onLost, true)
+      document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener('pageshow', onShow)
     }
   }, [])
 
@@ -171,7 +226,26 @@ export function App({ id }: { id: string | null }) {
     // スマホは、画面に触れた時でないと音を出し始められない
     void scaffolding.audioEngine?.audioContext.resume()
     scaffolding.greenFlag()
+    everStarted.current = true
+    watch()
     setPhase({ name: 'running' })
+  }
+
+  /** 実行部品が動いているかを少し後で確かめ、止まったままならページを読み直す（1 度スタートした後だけ） */
+  const watch = () => {
+    if (!everStarted.current) return
+    const at = performance.now()
+    window.setTimeout(() => {
+      if (document.visibilityState === 'visible' && stepAt.current < at) reloadOnce()
+    }, 1500)
+  }
+  useEffect(() => {
+    watchRef.current = watch
+  })
+
+  const stop = () => {
+    engine.current?.stopAll()
+    watch()
   }
 
   const buzz = () => {
@@ -416,7 +490,7 @@ export function App({ id }: { id: string | null }) {
               <FlagIcon />
               <span>{t('navStart')}</span>
             </button>
-            <button type="button" className="nav-item" disabled={!loaded} onClick={() => engine.current?.stopAll()}>
+            <button type="button" className="nav-item" disabled={!loaded} onClick={stop}>
               <StopIcon />
               <span>{t('navStop')}</span>
             </button>
