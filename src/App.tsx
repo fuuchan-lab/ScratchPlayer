@@ -99,7 +99,7 @@ export function App({ id }: { id: string | null }) {
         const load = startProjectLoad(id)
         const projectMeta = await load.meta
         setMeta(projectMeta)
-        document.title = projectMeta.title ? `${projectMeta.title} — ScratchPlayer` : 'ScratchPlayer'
+        document.title = projectMeta.title ? `${projectMeta.title} — S-Player` : 'S-Player for Scratch'
         addHistory({ id, title: projectMeta.title, author: projectMeta.author, image: projectMeta.image, at: Date.now() })
 
         setPhase({ name: 'loading', message: t('loadingProject') })

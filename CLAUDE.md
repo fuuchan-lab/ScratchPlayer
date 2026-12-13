@@ -1,8 +1,10 @@
-# スクラッチプレーヤー ScratchPlayer
+# S-Player for Scratch（旧名 スクラッチプレーヤー ScratchPlayer）
 
 縦持ちのスマホで Scratch の作品を遊ぶ、非公式のプレーヤー（PWA）。https://scratch.doitmyself.net/ ・ GitHub: fuuchan-lab/ScratchPlayer（public）
 
 ## 決まっていること（ユーザーの指示）
+
+- 名前は「S-Player」（正式には「S-Player for Scratch」。ストアの題名・PWA の name はこちら、ホーム画面の短い名前は S-Player）。日英で同じ。「ScratchPlayer」「スクラッチプレーヤー」は画面に出さない。変えないもの: リポジトリ名、ドメイン、パッケージ名 net.doitmyself.scratchplayer、端末の保存キー `scratchplayer:*`、ドライブのフォルダー名 `ScratchPlayer`（変えると保存済みのお気に入りが見えなくなる）、中継の名前
 
 - 画面は 1 つ。上から: アドレスバー → ステージ（ベゼル付き）→ ボタン（下半分）→ 広告 → メニューバー。見た目は「ゲームボーイみたいな感じ」（携帯ゲーム機の筐体。任天堂のロゴ・名前・配色そのものは使わない）
 - アドレスバー: 10 桁のプロジェクト番号を入れ終えるか、作品の URL を貼り付けると、そのまま読み込む（短い番号は → ボタン）

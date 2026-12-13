@@ -1,4 +1,4 @@
-# スクラッチプレーヤー Android（Play Store 用 TWA パッケージ・有償）
+# S-Player for Scratch Android（Play Store 用 TWA パッケージ・有償）
 
 パッケージ名 `net.doitmyself.scratchplayer`。ほかのアプリと同じく、Bubblewrap で作る Trusted Web Activity。
 アプリ本体は https://scratch.doitmyself.net/ の PWA で、サイトを更新すれば、アプリの中身も自動で新しくなる（Play への再提出は不要）。

@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon-32.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'スクラッチプレーヤー ScratchPlayer',
-        short_name: 'ScratchPlayer',
+        name: 'S-Player for Scratch',
+        short_name: 'S-Player',
         description: 'Scratch の作品を、縦持ちのスマホで遊べる非公式プレーヤー',
         lang: 'ja',
         id: './',

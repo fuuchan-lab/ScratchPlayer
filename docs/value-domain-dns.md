@@ -47,7 +47,7 @@ cname scratch fuuchan-lab.github.io.
 反映には数分〜1 時間ほどかかることがある。次のどちらかで確かめる。
 
 - https://dns.google/resolve?name=scratch.doitmyself.net&type=CNAME を開き、`"data": "fuuchan-lab.github.io."` が出ること。
-- しばらくして https://scratch.doitmyself.net/ を開き、「スクラッチプレーヤー」の画面（上にアドレスバー、下に十字キーと A・B ボタン）が出ること。
+- しばらくして https://scratch.doitmyself.net/ を開き、「S-Player」の画面（上にアドレスバー、下に十字キーと A・B ボタン）が出ること。
   - 直後は証明書の準備中で、警告や「Not Found」が出ることがある。その場合は、時間をおいてもう一度開く（設定をやり直さない）。
 
 ## 終わったら報告すること

@@ -1,7 +1,7 @@
 /** 日本語・英語の切り替え。切り替えたらページを読み直す（画面が少ないので、それで十分） */
 
 const ja = {
-  appName: 'スクラッチプレーヤー',
+  appName: 'S-Player',
   addrLabel: 'プロジェクト番号 または URL',
   addrPlaceholder: '番号（10 桁）または URL',
   go: '読み込む',
@@ -87,7 +87,7 @@ const ja = {
   language: '言語',
   about: 'このアプリについて',
   disclaimer:
-    'スクラッチプレーヤーは非公式のプレーヤーです。Scratch は Scratch 財団の商標で、このアプリは Scratch 財団・MIT とは関係ありません。作品の権利はそれぞれの作者にあります。実行には TurboWarp の scaffolding を使っています。',
+    'S-Player は非公式のプレーヤーです。Scratch は Scratch 財団の商標で、このアプリは Scratch 財団・MIT とは関係ありません。作品の権利はそれぞれの作者にあります。実行には TurboWarp の scaffolding を使っています。',
   privacy:
     '履歴と設定はこの端末の中に保存されます。お気に入りとボタンの設定は、ログインした時だけ、自分の Google ドライブに保存されます。作者のサーバーには何も送られません。',
   privacyPolicy: 'プライバシーポリシー',
@@ -95,7 +95,7 @@ const ja = {
 }
 
 const en: typeof ja = {
-  appName: 'ScratchPlayer',
+  appName: 'S-Player',
   addrLabel: 'Project ID or URL',
   addrPlaceholder: 'ID (10 digits) or URL',
   go: 'Load',
@@ -181,7 +181,7 @@ const en: typeof ja = {
   language: 'Language',
   about: 'About',
   disclaimer:
-    'ScratchPlayer is an unofficial player. Scratch is a trademark of the Scratch Foundation; this app is not affiliated with the Scratch Foundation or MIT. Projects belong to their authors. Powered by TurboWarp scaffolding.',
+    'S-Player is an unofficial player. Scratch is a trademark of the Scratch Foundation; this app is not affiliated with the Scratch Foundation or MIT. Projects belong to their authors. Powered by TurboWarp scaffolding.',
   privacy:
     'History and settings are stored on this device. Favorites and button settings are saved to your own Google Drive only when you sign in. Nothing is sent to the author of this app.',
   privacyPolicy: 'Privacy policy',

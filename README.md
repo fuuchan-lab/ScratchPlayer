@@ -1,4 +1,4 @@
-# スクラッチプレーヤー ScratchPlayer
+# S-Player for Scratch（旧名 スクラッチプレーヤー ScratchPlayer）
 
 Scratch の作品を、**縦持ちのスマホ**で遊ぶための非公式プレーヤー（PWA）。
 https://scratch.doitmyself.net/

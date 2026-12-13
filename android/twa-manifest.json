@@ -1,8 +1,8 @@
 {
   "packageId": "net.doitmyself.scratchplayer",
   "host": "scratch.doitmyself.net",
-  "name": "スクラッチプレーヤー",
-  "launcherName": "スクラッチプレーヤー",
+  "name": "S-Player for Scratch",
+  "launcherName": "S-Player",
   "display": "standalone",
   "themeColor": "#C9C6BD",
   "themeColorDark": "#C9C6BD",

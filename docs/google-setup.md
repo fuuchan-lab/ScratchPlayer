@@ -17,7 +17,7 @@
 
 ### 目的
 
-スクラッチプレーヤー（https://scratch.doitmyself.net/ ）で「Google でログイン」を使えるようにする。
+S-Player（https://scratch.doitmyself.net/ ）で「Google でログイン」を使えるようにする。
 すでにある OAuth クライアントに、生成元を **1 つ追加する** だけ。
 
 - 対象の OAuth クライアント ID: `942895331241-pjiplv9bi1but307aia3ansjp2d71ro0.apps.googleusercontent.com`（LeadLog などと共用）
@@ -57,7 +57,7 @@
 
 ### 目的
 
-スクラッチプレーヤーの下に出す、小さい横長の広告（320×50）の広告ユニットを 1 つ作り、その **広告ユニットの ID（`data-ad-slot` の数字）** を持ち帰る。
+S-Player の下に出す、小さい横長の広告（320×50）の広告ユニットを 1 つ作り、その **広告ユニットの ID（`data-ad-slot` の数字）** を持ち帰る。
 
 - パブリッシャー ID: `ca-pub-0807456611167337`（すでにある。変えない）
 - サイトのコードは作者が自分で入れるので、**AdSense が出すコードをどこかに貼る必要はない**。数字だけ必要。

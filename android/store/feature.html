@@ -12,6 +12,7 @@
     font-family: "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
   }
   img { width: 280px; height: 280px; flex: none; border-radius: 20%; box-shadow: 0 14px 30px rgba(0, 0, 0, .3); }
+  h1 small { font-size: 30px; font-weight: 600; color: #44444f; }
   h1 { margin: 0 0 16px; font-size: 52px; line-height: 1.15; white-space: nowrap; }
   p { margin: 0; font-size: 28px; line-height: 1.55; color: #44444f; }
   .dots { margin-top: 26px; display: flex; gap: 14px; align-items: center; }
@@ -22,14 +23,14 @@
 <body>
   <img src="../../public/icon-512.png" alt="">
   <div>
-    <h1 id="h">スクラッチプレーヤー</h1>
+    <h1 id="h">S-Player <small>for Scratch</small></h1>
     <p id="p">Scratch の作品を、縦持ちのスマホで。<br>十字キーと 4 色のボタンで遊べます。</p>
     <div class="dots"><i style="background:#2f6bd6"></i><i style="background:#2f9e52"></i><i style="background:#d8332f"></i><i style="background:#f0c02c"></i><span id="s">非公式プレーヤー</span></div>
   </div>
   <script>
     if (new URLSearchParams(location.search).get('lang') === 'en') {
       document.documentElement.lang = 'en'
-      h.textContent = 'ScratchPlayer'
+      // 名前は日英で同じ
       p.innerHTML = 'Play Scratch projects on a phone held upright,<br>with a D-pad and four buttons.'
       s.textContent = 'Unofficial player'
     }

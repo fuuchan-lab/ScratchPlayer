@@ -24,8 +24,8 @@ def twaManifest = [
     applicationId: 'net.doitmyself.scratchplayer',
     hostName: 'scratch.doitmyself.net', // The domain being opened in the TWA.
     launchUrl: '/', // The start path for the TWA. Must be relative to the domain.
-    name: 'スクラッチプレーヤー', // The application name.
-    launcherName: 'スクラッチプレーヤー', // The name shown on the Android Launcher.
+    name: 'S-Player for Scratch', // The application name.
+    launcherName: 'S-Player', // The name shown on the Android Launcher.
     themeColor: '#C9C6BD', // The color used for the status bar.
     themeColorDark: '#C9C6BD', // The color used for the dark status bar.
     navigationColor: '#C9C6BD', // The color used for the navigation bar.

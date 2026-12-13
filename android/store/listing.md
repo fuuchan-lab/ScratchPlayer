@@ -3,13 +3,13 @@
 ## 日本語
 
 **アプリ名**（30 文字まで）
-スクラッチプレーヤー
+S-Player for Scratch
 
 **簡単な説明**（80 文字まで）
 Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字キーと 4 色のボタンで遊べます。
 
 **詳しい説明**
-スクラッチプレーヤーは、Scratch で作られた作品を、縦持ちのスマホで遊ぶための非公式プレーヤーです。
+S-Player for Scratch は、Scratch で作られた作品を、縦持ちのスマホで遊ぶための非公式プレーヤーです。
 
 ● 番号を入れるだけ
 上のアドレスバーに、プロジェクト番号か作品の URL を入れると、すぐに読み込みます。
@@ -30,13 +30,13 @@ Scratch の作品を縦持ちのスマホで。番号を入れるだけ、十字
 ## English
 
 **App name**
-ScratchPlayer
+S-Player for Scratch
 
 **Short description**
 Play Scratch projects on a phone held upright, with a D-pad and four buttons.
 
 **Full description**
-ScratchPlayer is an unofficial player for playing projects made with Scratch on a phone held upright.
+S-Player for Scratch is an unofficial player for playing projects made with Scratch on a phone held upright.
 
 ● Just enter the ID
 Type a project ID or paste a project URL into the address bar, and it loads right away.
