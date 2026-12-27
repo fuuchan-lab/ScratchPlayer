@@ -20,6 +20,19 @@ export const driveConfig = {
 }
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+/**
+ * 前回ログインしたアカウント（Google のアカウント ID）。Google に伝えると、アカウントを選ぶ画面を飛ばせる
+ * （Google にそのアカウントでログイン済みなら、ポップアップは開いてすぐ閉じる）。
+ * メールアドレスの権限は取っていないので、userinfo の id（ID トークンの sub と同じ値）を使う
+ */
+let loginHint: string | null = null
+/** ドライブへのアクセスのチェックを外された後は、次のログインで確認画面を必ず出す（チェックを入れ直せるように） */
+let forceConsent = false
+
+export function setLoginHint(hint: string | null) {
+  loginHint = hint
+}
+
 const TOKEN_KEY = 'scratchplayer:drive-token'
 const SESSION_KEY = 'scratchplayer:drive-session'
 
@@ -95,10 +108,17 @@ const LOGIN_TIMEOUT_MS = 3 * 60_000
 
 /**
  * アクセストークンを取得する。
- * 初回（トークンなし）は consent、以降は無言の再取得 ('')。
+ * 確認画面は、まだ許可していない時だけ Google が出す（prompt ''）。毎回 consent にすると、許可済みでも
+ * ログインのたびにアカウント選択と確認画面を通ることになるため。
+ * ブラウザは、ユーザーの操作から離れたポップアップを止める (popup_failed_to_open)。そのため Google のスクリプトが
+ * 読み込み済みなら、await を挟まずにその場で requestAccessToken を呼ぶ（呼び出し元も、操作の直後に呼ぶこと）。
  */
-export async function getAccessToken(interactive = true): Promise<string> {
-  await waitForGis()
+export function getAccessToken(interactive = true): Promise<string> {
+  if (typeof google !== 'undefined' && google.accounts?.oauth2) return requestToken(interactive)
+  return waitForGis().then(() => requestToken(interactive))
+}
+
+function requestToken(interactive: boolean): Promise<string> {
   // ポップアップが閉じた通知は、ログインが成功していても、スマホなどでトークンより先に届くことがある（tokenWaiter.ts）
   const waiter = createTokenWaiter<string>({ graceMs: LOGIN_GRACE_MS, timeoutMs: LOGIN_TIMEOUT_MS })
   const client = google.accounts.oauth2.initTokenClient({
@@ -111,17 +131,20 @@ export async function getAccessToken(interactive = true): Promise<string> {
       }
       // 確認画面でドライブへのアクセスのチェックが外されていたら失敗にする
       if (!google.accounts.oauth2.hasGrantedAllScopes(res, DRIVE_SCOPE)) {
+        forceConsent = true
         waiter.fail('drive_scope_not_granted')
         return
       }
       accessToken = res.access_token
+      forceConsent = false
       storeToken(res.access_token, res.expires_in)
       waiter.resolve(res.access_token)
     },
     // ログイン画面を閉じた・開けなかった場合など。これがないと処理が終わらない
     error_callback: (err) => waiter.fail(err.type),
   })
-  client.requestAccessToken({ prompt: interactive && !accessToken ? 'consent' : '' })
+  const prompt = interactive && forceConsent ? 'consent' : ''
+  client.requestAccessToken(loginHint ? { prompt, login_hint: loginHint } : { prompt })
   return waiter.promise
 }
 
@@ -190,14 +213,14 @@ export async function uploadJson(params: { id: string | null; name: string; pare
 }
 
 /** 表示用の名前と写真 */
-export async function fetchUserInfo(): Promise<{ name: string | null; picture: string | null }> {
+export async function fetchUserInfo(): Promise<{ id: string | null; name: string | null; picture: string | null }> {
   try {
     const res = await driveFetch('https://www.googleapis.com/oauth2/v2/userinfo')
-    const data = (await res.json()) as { name?: string; picture?: string }
+    const data = (await res.json()) as { id?: string; name?: string; picture?: string }
     void checkAdsAllowlist(driveFetch) // 広告を出さない人なら、広告を消す（メールはドライブの about から得て、ハッシュで照合するだけ）
-    return { name: data.name ?? null, picture: data.picture ?? null }
+    return { id: data.id ?? null, name: data.name ?? null, picture: data.picture ?? null }
   } catch {
-    return { name: null, picture: null }
+    return { id: null, name: null, picture: null }
   }
 }
 

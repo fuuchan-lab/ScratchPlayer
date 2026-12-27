@@ -8,14 +8,18 @@ import {
   getAccessToken,
   hasSession,
   restoreStoredToken,
+  setLoginHint,
   setSession,
   signOutDrive,
   uploadJson,
 } from './drive'
+import { needsUserGesture } from './errors'
 import { mergeFavorites, sameFavorites, toggleFavorite, type Favorite, type ProjectRef } from './favorites'
 import { loadProjectConfig, normalizeProjectConfig, saveProjectConfig, type ProjectConfig } from './store'
 
 export interface Account {
+  /** Google のアカウント ID（次回のログインで、アカウントを選ぶ画面を飛ばすために使う）。以前のバージョンで保存したものには無い */
+  id?: string | null
   name: string | null
   avatarUrl: string | null
 }
@@ -51,10 +55,18 @@ export function useGoogleAuth() {
   const [account, setAccount] = useState<Account | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [failed, setFailed] = useState(false)
+  /**
+   * 前回のログインのトークンが切れていて、アプリを開いた時に無言で取り直せなかった（ブラウザが操作なしのポップアップを止めるため）。
+   * ログアウトはせず、前回のアカウントのまま表示し、次に画面をタップした時に取り直す。取り直すまでドライブとは合わせない
+   */
+  const [needsReauth, setNeedsReauth] = useState(false)
 
   const connect = useCallback(async (restoring: boolean) => {
     setConnecting(true)
     setFailed(false)
+    // 前回のアカウントを Google に伝えて、アカウントを選ぶ画面を飛ばす
+    const cached = readJson<Account | null>(ACCOUNT_KEY, null)
+    setLoginHint(cached?.id ?? null)
     try {
       if (restoring) {
         // 前回のトークンが有効ならそれを使う（サードパーティ Cookie を止めるブラウザでは、無言の再取得が失敗するため）
@@ -65,13 +77,21 @@ export function useGoogleAuth() {
       await ensureFolder()
       const info = await fetchUserInfo()
       setSession(true)
-      const next = { name: info.name, avatarUrl: info.picture }
+      const next = { id: info.id, name: info.name, avatarUrl: info.picture }
       writeJson(ACCOUNT_KEY, next)
+      setNeedsReauth(false)
       setAccount(next)
     } catch (e) {
       // 電波がないだけなら、ログインを取り消さない（お気に入りは端末の中の分を使う）
       if (restoring && (e instanceof TypeError || navigator.onLine === false)) return
+      // トークンが切れていて、操作がないために取り直せなかっただけなら、ログアウトしない。次のタップで取り直す
+      if (restoring && cached && needsUserGesture(e)) {
+        setNeedsReauth(true)
+        setAccount(cached)
+        return
+      }
       console.error('[login]', e)
+      setNeedsReauth(false)
       setAccount(null)
       setSession(false)
       clearToken()
@@ -88,14 +108,30 @@ export function useGoogleAuth() {
     if (hasSession()) void connect(true)
   }, [connect])
 
+  // トークンの取り直しを待っている間は、次に画面をタップした時に取り直す。
+  // ポップアップはユーザーの操作の直後にしか開けないので、click（タッチでも操作として扱われる）の中で、await を挟まずに呼ぶ。
+  // 許可済みなら Google の画面は開いてすぐ閉じる。
+  // 「取り直し待ち」はここでは解除しない（解除すると、トークンが届く前にドライブと合わせ始めて失敗する）。connect の成功・失敗の時に解除する
+  useEffect(() => {
+    if (!needsReauth) return
+    const onClick = () => {
+      document.removeEventListener('click', onClick, true)
+      void connect(false)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [needsReauth, connect])
+
   const login = useCallback(() => void connect(false), [connect])
   const signOut = useCallback(() => {
     signOutDrive()
     writeJson(ACCOUNT_KEY, null)
+    setLoginHint(null)
+    setNeedsReauth(false)
     setAccount(null)
   }, [])
 
-  return { account, connecting, failed, login, signOut }
+  return { account, needsReauth, connecting, failed, login, signOut }
 }
 
 /**

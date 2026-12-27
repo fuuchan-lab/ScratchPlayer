@@ -81,8 +81,10 @@ export function App({ id }: { id: string | null }) {
   const lastTouch = useRef<{ x: number; y: number } | null>(null)
 
   const auth = useGoogleAuth()
-  const favorites = useFavorites(auth.account !== null)
-  const buttons = useProjectConfig(id, auth.account !== null)
+  // トークンの取り直しを待っている間は、ドライブと合わせない（端末の中の分を使う）
+  const driveReady = auth.account !== null && !auth.needsReauth
+  const favorites = useFavorites(driveReady)
+  const buttons = useProjectConfig(id, driveReady)
   const config = buttons.config
 
   useEffect(() => {
