@@ -1071,6 +1071,9 @@ a {
 
 .cards li {
   position: relative;
+  /* 検索の結果は何千件にもなる。画面の外のカードは、並べる計算も描画もしない */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
   border: 1px solid var(--line);
   border-radius: 14px;
   overflow: hidden;

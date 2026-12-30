@@ -16,7 +16,8 @@ document.addEventListener(
   (e) => {
     if (e.touches.length > 1) e.preventDefault()
   },
-  { passive: false },
+  // ボタンの領域は touchmove を document まで伝えない（touch.ts）ので、取り込みの段階で受ける
+  { passive: false, capture: true },
 )
 
 createRoot(document.getElementById('root')!).render(<App id={id} />)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectRef } from '../favorites'
 import { lang, t } from '../i18n'
+import { thumbnail } from '../scratch'
 import { Hourglass } from './Icons'
 
 /** 作品検索の中継（worker/）。Scratch の検索は、ほかのサイトのページから直接は呼べない */
@@ -42,7 +43,7 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
     const controller = new AbortController()
     abort.current = controller
     busy.current = true
-    if (offset > 0) setState('loading')
+    setState('loading')
     fetchPage(query, offset, controller.signal)
       .then((page) => {
         // 同じ作品が 2 度出ないようにする
@@ -103,7 +104,7 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
                   onOpen(item.id)
                 }}
               >
-                {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="thumb-empty" />}
+                {item.image ? <img src={thumbnail(item.image, '360x270')} alt="" loading="lazy" decoding="async" /> : <span className="thumb-empty" />}
                 <span className="row-title">{item.title || `#${item.id}`}</span>
                 <span className="muted">{item.author}</span>
               </a>
@@ -128,9 +129,9 @@ export function SearchPanel({ query, onOpen }: { query: string; onOpen(id: strin
           {t('searchFailed')}
         </p>
       )}
-      {state === 'failed' && items.length > 0 && (
+      {state === 'failed' && (
         <button type="button" className="btn btn-ghost" onClick={() => load(next.current)}>
-          {t('searchMore')}
+          {items.length > 0 ? t('searchMore') : t('retry')}
         </button>
       )}
       <a className="browser-site" href={siteUrl} target="_blank" rel="noopener">

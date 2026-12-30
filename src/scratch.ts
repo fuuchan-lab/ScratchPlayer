@@ -12,7 +12,7 @@ export interface ScratchVM {
 
 export interface ScaffoldingInstance extends EventTarget {
   vm: ScratchVM
-  renderer: { setUseHighQualityRender?(on: boolean): void }
+  renderer: { setUseHighQualityRender?(on: boolean): void; resize(width: number, height: number): void }
   storage: {
     AssetType: Record<string, unknown>
     addWebStore(types: unknown[], url: (asset: { assetId: string; dataFormat: string }) => string): void
@@ -128,4 +128,22 @@ export function addScratchAssets(scaffolding: ScaffoldingInstance) {
     [storage.AssetType.ImageVector, storage.AssetType.ImageBitmap, storage.AssetType.Sound],
     (asset) => `https://assets.scratch.mit.edu/internalapi/asset/${asset.assetId}.${asset.dataFormat}/get/`,
   )
+}
+
+/** 描画の細かさの上限（画面の 1px あたり）。スマホの 3 倍の画面でも 2 倍で描く。見た目はほぼ変わらず、GPU が塗る量は半分以下になる */
+const MAX_PIXEL_RATIO = 2
+
+/** 描画の細かさに上限を付ける。「ペンをきれいに描く」がオンの時は、端末の細かさのまま描く */
+export function limitResolution(scaffolding: ScaffoldingInstance, isFullQuality: () => boolean) {
+  const { renderer } = scaffolding
+  const resize = renderer.resize.bind(renderer)
+  renderer.resize = (width, height) => {
+    const scale = isFullQuality() ? 1 : Math.min(1, MAX_PIXEL_RATIO / (window.devicePixelRatio || 1))
+    resize(width * scale, height * scale)
+  }
+}
+
+/** 作品の絵の、小さい版の URL。元は 480x360 で、一覧には大きすぎる */
+export function thumbnail(image: string, size: '360x270' | '216x162'): string {
+  return image.replace(/_480x360\.png$/, `_${size}.png`)
 }

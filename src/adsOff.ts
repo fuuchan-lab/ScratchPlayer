@@ -42,13 +42,10 @@ async function sha256Hex(text: string): Promise<string> {
  * ログインしたアカウントが広告を出さない人かを調べ、端末に覚える。
  * メールアドレスは、ログインの権限（drive.file）のままドライブの about から得る（権限の追加・再同意は要らない）
  */
-export async function checkAdsAllowlist(driveFetch: (url: string) => Promise<Response>, knownEmail?: string | null) {
+export async function checkAdsAllowlist(driveFetch: (url: string) => Promise<Response>) {
   try {
-    let email = knownEmail ?? null
-    if (!email) {
-      const res = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')
-      email = ((await res.json()) as { user?: { emailAddress?: string } }).user?.emailAddress ?? null
-    }
+    const res = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')
+    const email = ((await res.json()) as { user?: { emailAddress?: string } }).user?.emailAddress
     if (!email) return
     const off = HASHES.includes(await sha256Hex(email.trim().toLowerCase()))
     if (off === adsOff()) return

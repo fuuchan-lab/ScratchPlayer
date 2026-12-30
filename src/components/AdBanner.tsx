@@ -24,9 +24,23 @@ export function AdBanner() {
   const requested = useRef(false)
   const insRef = useRef<HTMLModElement>(null)
   const [removed, setRemoved] = useState(false)
+  /** 広告のスクリプトは重いので、作品の読み込みを邪魔しないよう、手が空いてから（遅くとも 4 秒後に）読む。場所は先に取っておく */
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    if (!enabled || adsOff) return
+    if (!enabled) return
+    const go = () => setReady(true)
+    // iPhone（Safari）には requestIdleCallback が無い
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(go, { timeout: 4000 })
+      return () => cancelIdleCallback(id)
+    }
+    const id = setTimeout(go, 2000)
+    return () => clearTimeout(id)
+  }, [])
+
+  useEffect(() => {
+    if (!enabled || adsOff || !ready) return
     const giveUp = () => setRemoved(true)
     if (!requested.current) {
       requested.current = true
@@ -62,7 +76,7 @@ export function AdBanner() {
       observer.disconnect()
       window.clearTimeout(timer)
     }
-  }, [adsOff])
+  }, [adsOff, ready])
 
   if (!enabled || adsOff || removed) return null
   return (

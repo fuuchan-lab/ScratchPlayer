@@ -7,16 +7,18 @@ import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
 import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
 import { t } from './i18n'
-import { buildLayout, detectKeys, parseExtraKeys, toDomKey, type DetectedKeys } from './keys'
+import { buildLayout, detectKeys, parseExtraKeys, toDomKey } from './keys'
 import { parseProjectId } from './projectId'
 import {
   addScratchAssets,
+  limitResolution,
   startProjectLoad,
   NotFoundError,
   type ProjectMeta,
   type ScaffoldingInstance,
 } from './scratch'
 import { addHistory, loadSettings, saveSettings, type Pos, type Settings } from './store'
+import { isolateStageTouches } from './touch'
 
 type Phase =
   | { name: 'idle' }
@@ -59,9 +61,11 @@ export function App({ id }: { id: string | null }) {
   const stepAt = useRef(0)
   const everStarted = useRef(false)
   const watchRef = useRef<() => void>(() => {})
+  /** 遊んでいる最中か（スタートからストップまで） */
+  const [playing, setPlaying] = useState(false)
   const [phase, setPhase] = useState<Phase>(id ? { name: 'loading', message: t('loadingEngine') } : { name: 'idle' })
   const [meta, setMeta] = useState<ProjectMeta | null>(null)
-  const [detected, setDetected] = useState<DetectedKeys>({ keys: new Set(), unknown: false })
+  const [detected, setDetected] = useState<Set<string>>(() => new Set())
   const [settings, setSettings] = useState<Settings>(loadSettings)
   const [sheet, setSheet] = useState<SheetName>(null)
   const [address, setAddress] = useState(id ?? '')
@@ -85,11 +89,7 @@ export function App({ id }: { id: string | null }) {
   const driveReady = auth.account !== null && !auth.needsReauth
   const favorites = useFavorites(driveReady)
   const buttons = useProjectConfig(id, driveReady)
-  const config = buttons.config
-
-  useEffect(() => {
-    settingsRef.current = settings
-  }, [settings])
+  const { config, change: changeConfig } = buttons
 
   // 読み込み。実行部品はページに 1 つしか置けないので、1 回だけ動かす（別の作品へは、ページを読み直して移る）
   useEffect(() => {
@@ -110,6 +110,7 @@ export function App({ id }: { id: string | null }) {
 
         const scaffolding = new engineModule.Scaffolding()
         scaffolding.setup()
+        limitResolution(scaffolding, () => settingsRef.current.hqPen)
         scaffolding.appendTo(stageRef.current!)
         scaffolding.setAccentColor('#5b4ee0')
         addScratchAssets(scaffolding)
@@ -196,15 +197,21 @@ export function App({ id }: { id: string | null }) {
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
-    const observer = new ResizeObserver(() => engine.current?.relayout())
+    const observer = new ResizeObserver(() => {
+      // 検索の間はステージを隠している。大きさ 0 に合わせると、描く場所を無駄に作り直すことになる
+      if (el.clientWidth > 0) engine.current?.relayout()
+    })
     observer.observe(el)
-    return () => observer.disconnect()
+    const release = isolateStageTouches(el)
+    return () => {
+      observer.disconnect()
+      release()
+    }
   }, [])
 
-  // 遊んでいる間は、画面が暗くならないようにする
-  const running = phase.name === 'running'
+  // 遊んでいる間は、画面が暗くならないようにする。ストップしたら、電池のために元に戻す
   useEffect(() => {
-    if (!running || !('wakeLock' in navigator)) return
+    if (!playing || !('wakeLock' in navigator)) return
     let lock: WakeLockSentinel | null = null
     let cancelled = false
     const request = () => {
@@ -224,7 +231,7 @@ export function App({ id }: { id: string | null }) {
       document.removeEventListener('visibilitychange', request)
       void lock?.release()
     }
-  }, [running])
+  }, [playing])
 
   const loaded = phase.name === 'ready' || phase.name === 'running'
 
@@ -237,6 +244,7 @@ export function App({ id }: { id: string | null }) {
     everStarted.current = true
     watch()
     setPhase({ name: 'running' })
+    setPlaying(true)
   }
 
   /** 実行部品が動いているかを少し後で確かめ、止まったままならページを読み直す（1 度スタートした後だけ） */
@@ -253,6 +261,7 @@ export function App({ id }: { id: string | null }) {
 
   const stop = () => {
     engine.current?.stopAll()
+    setPlaying(false)
     watch()
   }
 
@@ -275,45 +284,44 @@ export function App({ id }: { id: string | null }) {
     el.hidden = false
   }, [])
 
-  const mouse = useCallback((button: number, down: boolean) => {
-    const canvas = stageRef.current?.querySelector('canvas')
-    if (!engine.current || !canvas) return
-    const rect = canvas.getBoundingClientRect()
-    // まだステージに触れていなければ、真ん中を押したことにする
-    const at = lastTouch.current ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-    const x = Math.min(Math.max(at.x - rect.left, 0), rect.width)
-    const y = Math.min(Math.max(at.y - rect.top, 0), rect.height)
-    engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height, button, isDown: down })
-    lastTouch.current = { x: rect.left + x, y: rect.top + y }
-    const wrap = stageRef.current!.getBoundingClientRect()
-    showCursor(rect.left - wrap.left + x, rect.top - wrap.top + y)
-    if (down) buzz()
-  }, [showCursor])
+  /** ポインターを (dx, dy) だけ動かして、作品に伝える（ステージの外には出さない）。button があれば、押す・離すも伝える */
+  const pointer = useCallback(
+    (dx: number, dy: number, button?: { button: number; isDown: boolean }) => {
+      const canvas = stageRef.current?.querySelector('canvas')
+      if (!engine.current || !canvas) return
+      const rect = canvas.getBoundingClientRect()
+      const wrap = stageRef.current!.getBoundingClientRect()
+      // まだステージに触れていなければ、真ん中から始める
+      const at = lastTouch.current ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      const x = Math.min(Math.max(at.x + dx - rect.left, 0), rect.width)
+      const y = Math.min(Math.max(at.y + dy - rect.top, 0), rect.height)
+      lastTouch.current = { x: rect.left + x, y: rect.top + y }
+      engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height, ...button })
+      showCursor(rect.left - wrap.left + x, rect.top - wrap.top + y)
+    },
+    [showCursor],
+  )
+
+  const mouse = useCallback(
+    (button: number, isDown: boolean) => {
+      pointer(0, 0, { button, isDown })
+      if (isDown) buzz()
+    },
+    [pointer],
+  )
 
   /** マウスパッド: なぞった分だけポインターを動かす。軽くタップすると、その場所をクリックする */
-  const trackpad: TrackpadHandlers = useMemo(
-    () => ({
-      onMove: (dx, dy) => {
-        const canvas = stageRef.current?.querySelector('canvas')
-        if (!engine.current || !canvas) return
-        const rect = canvas.getBoundingClientRect()
-        const at = lastTouch.current ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-        // 小さいパッドでステージの端から端まで届くよう、指の動きより大きく動かす
-        const SPEED = 2.4
-        const x = Math.min(Math.max(at.x + dx * SPEED - rect.left, 0), rect.width)
-        const y = Math.min(Math.max(at.y + dy * SPEED - rect.top, 0), rect.height)
-        lastTouch.current = { x: rect.left + x, y: rect.top + y }
-        engine.current.vm.postIOData('mouse', { x, y, canvasWidth: rect.width, canvasHeight: rect.height })
-        const wrap = stageRef.current!.getBoundingClientRect()
-        showCursor(rect.left - wrap.left + x, rect.top - wrap.top + y)
-      },
+  const trackpad: TrackpadHandlers = useMemo(() => {
+    // 小さいパッドでステージの端から端まで届くよう、指の動きより大きく動かす
+    const SPEED = 2.4
+    return {
+      onMove: (dx, dy) => pointer(dx * SPEED, dy * SPEED),
       onTap: () => {
         mouse(0, true)
         window.setTimeout(() => mouse(0, false), 90)
       },
-    }),
-    [mouse, showCursor],
-  )
+    }
+  }, [mouse, pointer])
 
   /** ステージを直接さわった時: その場所を覚え、ポインターの印は消す（指で直接押しているので要らない） */
   const rememberTouch = useCallback((e: { clientX: number; clientY: number }) => {
@@ -322,9 +330,14 @@ export function App({ id }: { id: string | null }) {
   }, [])
 
   const changeSettings = (next: Settings) => {
+    const qualityChanged = next.hqPen !== settings.hqPen
+    settingsRef.current = next
     setSettings(next)
     saveSettings(next)
-    if (engine.current) applySettings(engine.current, next)
+    if (!engine.current) return
+    // 描画の細かさは settingsRef を見て決まる。先に大きさを合わせてから、ペンの細かさを決め直す
+    if (qualityChanged) engine.current.relayout()
+    applySettings(engine.current, next)
   }
 
   // ボタンの追加・移動
@@ -332,15 +345,15 @@ export function App({ id }: { id: string | null }) {
     () =>
       editing
         ? {
-            onMove: (key: string, pos: Pos) => buttons.change({ ...config, pos: { ...config.pos, [key]: pos } }),
+            onMove: (key: string, pos: Pos) => changeConfig({ ...config, pos: { ...config.pos, [key]: pos } }),
             onRemove: (key: string) => {
               const pos = { ...config.pos }
               delete pos[`k:${key}`]
-              buttons.change({ ...config, custom: config.custom.filter((k) => k !== key), pos })
+              changeConfig({ ...config, custom: config.custom.filter((k) => k !== key), pos })
             },
           }
         : null,
-    [editing, buttons, config],
+    [editing, changeConfig, config],
   )
 
   const addKeys = (e: FormEvent) => {
@@ -353,7 +366,7 @@ export function App({ id }: { id: string | null }) {
       const n = config.custom.length + i
       pos[`k:${k}`] = { x: 0.3 + 0.2 * (n % 3), y: 0.3 + 0.2 * (Math.floor(n / 3) % 3) }
     })
-    buttons.change({ ...config, custom: [...config.custom, ...added], pos })
+    changeConfig({ ...config, custom: [...config.custom, ...added], pos })
     setNewKey('')
   }
 
@@ -538,7 +551,7 @@ export function App({ id }: { id: string | null }) {
             <button
               type="button"
               className="btn btn-ghost btn-small"
-              onClick={() => buttons.change({ ...config, custom: [], pos: {} })}
+              onClick={() => changeConfig({ ...config, custom: [], pos: {} })}
             >
               {t('resetButtons')}
             </button>
@@ -601,7 +614,7 @@ export function App({ id }: { id: string | null }) {
           onSettings={changeSettings}
           syncing={buttons.syncing}
           syncFailed={buttons.syncFailed}
-          onConfig={buttons.change}
+          onConfig={changeConfig}
           onEdit={() => {
             setSheet(null)
             setEditing(true)

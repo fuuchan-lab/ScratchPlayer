@@ -7,7 +7,7 @@
 import { checkAdsAllowlist } from './adsOff.ts'
 import { createTokenWaiter } from './tokenWaiter.ts'
 
-export const driveConfig = {
+const driveConfig = {
   // 保存先のフォルダー名。同じアカウントでログインした全端末が、このフォルダーを使う
   folderName: 'ScratchPlayer',
   // 公開されるクライアントID（秘密ではない）。LeadLog と同じ OAuth クライアント
@@ -19,6 +19,7 @@ export const driveConfig = {
   scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile',
 }
 
+const FOLDER = 'folder'
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 /**
  * 前回ログインしたアカウント（Google のアカウント ID）。Google に伝えると、アカウントを選ぶ画面を飛ばせる
@@ -36,8 +37,46 @@ export function setLoginHint(hint: string | null) {
 const TOKEN_KEY = 'scratchplayer:drive-token'
 const SESSION_KEY = 'scratchplayer:drive-session'
 
+/** フォルダーとファイルの ID の控え。作品を切り替えるたびにページを読み直すので、毎回ドライブに探しに行かないよう、アプリを閉じるまで覚えておく */
+const IDS_KEY = 'scratchplayer:drive-ids'
+
 let accessToken: string | null = null
-let folderIdCache: string | null = null
+/** トークンが切れて、無言では取り直せなかった時に呼ぶ（次のタップで取り直してもらう） */
+let onAuthLost: (() => void) | null = null
+
+export function setAuthLostHandler(handler: (() => void) | null) {
+  onAuthLost = handler
+}
+
+function readIds(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(IDS_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
+function rememberId(key: string, id: string) {
+  try {
+    sessionStorage.setItem(IDS_KEY, JSON.stringify({ ...readIds(), [key]: id }))
+  } catch {
+    // 覚えられない時は、毎回探す
+  }
+}
+
+/** 覚えていた ID を忘れる（ログアウトした・アカウントが変わった・ドライブから消されていた時） */
+export function forgetIds() {
+  try {
+    sessionStorage.removeItem(IDS_KEY)
+  } catch {
+    // 無視
+  }
+}
+
+/** この起動の中で、保存先のフォルダーを確かめ済みか */
+export function hasKnownFolder(): boolean {
+  return Boolean(readIds()[FOLDER])
+}
 
 export function hasSession(): boolean {
   try {
@@ -148,16 +187,38 @@ function requestToken(interactive: boolean): Promise<string> {
   return waiter.promise
 }
 
+/** 無言の取り直しは、同時に何度頼まれても 1 回にまとめる（ポップアップがいくつも開かないように） */
+let renewing: Promise<string> | null = null
+function renewToken(): Promise<string> {
+  renewing ??= getAccessToken(false).finally(() => (renewing = null))
+  return renewing
+}
+
+class DriveError extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super(`drive-request-failed-${status}`)
+    this.status = status
+  }
+}
+
 async function driveFetch(url: string, init: RequestInit = {}, allowRetry = true): Promise<Response> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${accessToken}` },
-  })
-  if (res.status === 401 && allowRetry) {
-    await getAccessToken(false)
+  const token = accessToken
+  // 通信の途中でログアウトした時など。ここで止めないと、ログイン画面が勝手に開く
+  if (!token) throw new Error('not-signed-in')
+  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
+  if (res.status === 401 && allowRetry && accessToken) {
+    if (accessToken === token) {
+      try {
+        await renewToken()
+      } catch (e) {
+        onAuthLost?.()
+        throw e
+      }
+    }
     return driveFetch(url, init, false)
   }
-  if (!res.ok) throw new Error(`drive-request-failed-${res.status}`)
+  if (!res.ok) throw new DriveError(res.status)
   return res
 }
 
@@ -174,29 +235,27 @@ async function findOldest(query: string): Promise<string | null> {
 
 /** アプリ用フォルダー（ScratchPlayer）の ID を返す。なければ作る */
 export async function ensureFolder(): Promise<string> {
-  if (folderIdCache) return folderIdCache
+  const known = readIds()[FOLDER]
+  if (known) return known
   const found = await findOldest(
     `name='${escapeQuery(driveConfig.folderName)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
   )
-  if (found) return (folderIdCache = found)
+  if (found) {
+    rememberId(FOLDER, found)
+    return found
+  }
   const created = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: driveConfig.folderName, mimeType: 'application/vnd.google-apps.folder' }),
   })
-  return (folderIdCache = ((await created.json()) as { id: string }).id)
-}
-
-export function findFile(folderId: string, name: string): Promise<string | null> {
-  return findOldest(`name='${escapeQuery(name)}' and '${folderId}' in parents and trashed=false`)
-}
-
-export async function downloadText(fileId: string): Promise<string> {
-  return (await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`)).text()
+  const { id } = (await created.json()) as { id: string }
+  rememberId(FOLDER, id)
+  return id
 }
 
 /** JSON のファイルを作る（id があれば中身を更新する）。ファイルの ID を返す */
-export async function uploadJson(params: { id: string | null; name: string; parentId: string; value: unknown }): Promise<string> {
+async function uploadJson(params: { id: string | null; name: string; parentId: string; value: unknown }): Promise<string> {
   const { id, name, parentId, value } = params
   const metadata = id ? { name } : { name, parents: [parentId] }
   const boundary = `scratchplayer-${Date.now()}`
@@ -212,15 +271,43 @@ export async function uploadJson(params: { id: string | null; name: string; pare
   return ((await res.json()) as { id: string }).id
 }
 
+async function syncOnce(name: string, merge: (remote: unknown) => unknown) {
+  const parentId = await ensureFolder()
+  const id = readIds()[name] ?? (await findOldest(`name='${escapeQuery(name)}' and '${parentId}' in parents and trashed=false`))
+  let remote: unknown = null
+  if (id) {
+    remote = await (await driveFetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json()
+    rememberId(name, id)
+  }
+  const value = merge(remote)
+  if (value !== null) rememberId(name, await uploadJson({ id, name, parentId, value }))
+}
+
+/**
+ * ドライブの JSON ファイルと合わせる。いつも「読む → 合わせる → 変わっていれば書く」の順に行い、読めなかった時は書かない
+ * （読まずに書くと、ほかの端末で変えた分を消してしまうため）。
+ * merge には、ドライブの中身（まだ無ければ null）を渡す。書く中身を返す。書かなくてよければ null を返す。
+ */
+export async function syncJson(name: string, merge: (remote: unknown) => unknown): Promise<void> {
+  try {
+    await syncOnce(name, merge)
+  } catch (e) {
+    // 覚えていたファイルやフォルダーが、ドライブから消されていた。探し直して、もう 1 度だけ行う
+    if (!(e instanceof DriveError && e.status === 404)) throw e
+    forgetIds()
+    await syncOnce(name, merge)
+  }
+}
+
 /** 表示用の名前と写真 */
-export async function fetchUserInfo(): Promise<{ id: string | null; name: string | null; picture: string | null }> {
+export async function fetchUserInfo(): Promise<{ id: string | null; name: string | null; picture: string | null } | null> {
   try {
     const res = await driveFetch('https://www.googleapis.com/oauth2/v2/userinfo')
     const data = (await res.json()) as { id?: string; name?: string; picture?: string }
     void checkAdsAllowlist(driveFetch) // 広告を出さない人なら、広告を消す（メールはドライブの about から得て、ハッシュで照合するだけ）
     return { id: data.id ?? null, name: data.name ?? null, picture: data.picture ?? null }
   } catch {
-    return { id: null, name: null, picture: null }
+    return null
   }
 }
 
@@ -228,7 +315,7 @@ export async function fetchUserInfo(): Promise<{ id: string | null; name: string
 export function signOutDrive() {
   const token = accessToken
   setSession(false)
-  folderIdCache = null
+  forgetIds()
   clearToken()
   if (token && typeof google !== 'undefined' && google.accounts?.oauth2) {
     google.accounts.oauth2.revoke(token, () => {})
