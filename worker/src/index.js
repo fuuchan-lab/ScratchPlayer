@@ -16,7 +16,7 @@ function cors(origin) {
 function json(body, status, origin, maxAge = 0) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}`, ...cors(origin) },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': maxAge > 0 ? `public, max-age=${maxAge}` : 'no-store', ...cors(origin) },
   })
 }
 
@@ -43,9 +43,15 @@ export default {
     const key = new Request(`https://cache.invalid/search?${api.searchParams}`)
     let items = await cache.match(key).then((r) => r?.json())
     if (!items) {
-      const res = await fetch(api, { headers: { Accept: 'application/json' } })
-      if (!res.ok) return json({ error: 'upstream', status: res.status }, 502, origin)
-      const list = await res.json()
+      let list
+      try {
+        // Scratch が返事をしない時に、画面がずっと「探しています」のままにならないよう、10 秒であきらめる
+        const res = await fetch(api, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) })
+        if (!res.ok) return json({ error: 'upstream', status: res.status }, 502, origin)
+        list = await res.json()
+      } catch {
+        return json({ error: 'upstream' }, 502, origin)
+      }
       // 検索の結果は public・is_published がどれも false で返ってくるので、それでは絞らない
       items = (Array.isArray(list) ? list : []).map((p) => ({
         id: String(p.id),

@@ -32,6 +32,10 @@ npm run build    # dist/ に出力
 - 作品の取得: 題名とデータ取得用のトークンは、TurboWarp が開発者向けに案内している中継 `trampoline.turbowarp.org` から（Scratch の API は、ほかのサイトから直接呼べないため）。作品のデータと絵・音は Scratch のサーバーから
 - 実行部品はページに 1 つしか置けないので、別の作品へは、ページを読み直して移る（`?id=`）
 - 作品の検索: Scratch の検索 API は、ほかのサイトから直接呼べないので、Cloudflare Workers の中継（`worker/`）を通す。`cd worker && npx wrangler deploy`
+- 保存先の使い分け:
+  - 端末（localStorage）: すべての元。お気に入り・ボタン・履歴・設定・クラウド変数。通信がなくても使える
+  - Google ドライブ（利用者のもの）: 端末どうしで合わせたい、お気に入りとボタンだけ。ログイン中だけ使う
+  - 中継サーバー（`worker/`）: 作品の検索だけ。利用者の情報は送らない・保存しない
 - Android アプリ（Play Store、TWA）は `android/README.md`
 
 ## おことわり

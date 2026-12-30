@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { visibleFavorites, type Favorite, type ProjectRef } from '../favorites'
 import type { Account } from '../hooks'
 import { lang, setLang, t } from '../i18n'
-import type { ProjectMeta } from '../scratch'
+import { thumbnail, type ProjectMeta } from '../scratch'
 import { loadHistory, removeHistory, type ProjectConfig, type Settings } from '../store'
 import { CloseIcon, HeartIcon, Hourglass } from './Icons'
 
@@ -58,7 +58,7 @@ function ProjectRow({ item, removeLabel, onRemove }: { item: ProjectRef; removeL
   return (
     <li>
       <a href={`./?id=${item.id}`}>
-        {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="thumb-empty" />}
+        {item.image ? <img src={thumbnail(item.image, '216x162')} alt="" loading="lazy" decoding="async" /> : <span className="thumb-empty" />}
         <span className="row-text">
           <span className="row-title">{item.title || `#${item.id}`}</span>
           <span className="muted">
@@ -78,7 +78,7 @@ function ProjectCard({ item, active, removeLabel, onRemove }: { item: ProjectRef
   return (
     <li className={active ? 'card-active' : undefined}>
       <a href={`./?id=${item.id}`}>
-        {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="thumb-empty" />}
+        {item.image ? <img src={thumbnail(item.image, '360x270')} alt="" loading="lazy" decoding="async" /> : <span className="thumb-empty" />}
         <span className="row-title">{item.title || `#${item.id}`}</span>
         <span className="muted">{item.author}</span>
       </a>

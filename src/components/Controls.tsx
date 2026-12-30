@@ -1,7 +1,8 @@
-import { memo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { keyLabel, PAD_KEYS, type Layout, type PadKind } from '../keys'
 import type { Pos } from '../store'
+import { isolateControls } from '../touch'
 import { CloseIcon } from './Icons'
 
 type Press = (key: string, down: boolean) => void
@@ -32,8 +33,9 @@ function Dpad({ kind, press }: { kind: PadKind; press: Press }) {
   const update = (next: Dir[]) => {
     for (const d of current.current) if (!next.includes(d)) press(keys[d], false)
     for (const d of next) if (!current.current.includes(d)) press(keys[d], true)
+    // 指を動かしている間は何度も呼ばれる。向きが変わった時だけ描き直す
+    if (next.join() !== current.current.join()) setActive(next)
     current.current = next
-    setActive(next)
   }
   const release = (id: number) => {
     if (pointer.current !== id) return
@@ -238,8 +240,10 @@ export const Controls = memo(function Controls({ layout, custom, pos, edit, pres
   // A〜D に何のキーを割り当てたかを小さく出す（A に a、B に b … の時は出さない）
   const sub = (name: string, key: string) => (key === name ? undefined : keyLabel(key))
   const extras = layout.extras.filter((k) => !custom.includes(k))
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => isolateControls(root.current!), [])
   return (
-    <div className={`controls${edit ? ' editing' : ''}`}>
+    <div ref={root} className={`controls${edit ? ' editing' : ''}`}>
       <div className="ctl-main">
         <Movable id="dpad" pos={pos.dpad} edit={edit}>
           <Dpad kind={layout.pad} press={press} />

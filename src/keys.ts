@@ -3,12 +3,6 @@
  * キーの名前は Scratch のブロックと同じ（'space'、'up arrow'、'a'、'1'、'enter' など）。
  */
 
-export interface DetectedKeys {
-  keys: Set<string>
-  /** キーを変数などで指定していて、全部は分からなかった（または中身を読めなかった） */
-  unknown: boolean
-}
-
 export type PadKind = 'arrows' | 'wasd'
 
 /** 画面のボタンの割り当て */
@@ -31,7 +25,6 @@ export interface PadOptions {
   keyB?: string
   keyC?: string
   keyD?: string
-  extra?: string
 }
 
 export const PAD_KEYS: Record<PadKind, { up: string; down: string; left: string; right: string }> = {
@@ -41,60 +34,74 @@ export const PAD_KEYS: Record<PadKind, { up: string; down: string; left: string;
 
 const ARROWS = ['up arrow', 'down arrow', 'left arrow', 'right arrow']
 
+/** 文字・数字・矢印・スペース・Enter 以外の、名前の付いたキー（TurboWarp の作品で使われる）。ブラウザーでの名前とキーコード */
+const NAMED_KEYS: Record<string, [string, number]> = {
+  backspace: ['Backspace', 8],
+  delete: ['Delete', 46],
+  shift: ['Shift', 16],
+  'caps lock': ['CapsLock', 20],
+  'scroll lock': ['ScrollLock', 145],
+  control: ['Control', 17],
+  escape: ['Escape', 27],
+  insert: ['Insert', 45],
+  home: ['Home', 36],
+  end: ['End', 35],
+  'page up': ['PageUp', 33],
+  'page down': ['PageDown', 34],
+}
+
+const KNOWN_NAMES = new Set(['space', 'enter', 'any', ...ARROWS, ...Object.keys(NAMED_KEYS)])
+
 function normalize(key: unknown): string | null {
   if (typeof key !== 'string' || key === '') return null
-  return key.length === 1 ? key.toLowerCase() : key
+  // 実行部品と同じ扱い: 知らない言葉は、先頭の 1 文字のキー
+  return KNOWN_NAMES.has(key) ? key : key[0] === ' ' ? 'space' : key[0].toLowerCase()
 }
 
 /** Scratch 3（project.json） */
-function scanSb3(project: { targets: unknown[] }, out: DetectedKeys) {
+function scanSb3(project: { targets: unknown[] }, keys: Set<string>) {
   for (const target of project.targets) {
     const blocks = (target as { blocks?: Record<string, unknown> }).blocks
     if (!blocks || typeof blocks !== 'object') continue
     for (const raw of Object.values(blocks)) {
-      const block = raw as { opcode?: string; fields?: Record<string, unknown[]>; inputs?: Record<string, unknown[]> }
+      const block = raw as { opcode?: string; fields?: Record<string, unknown[]> }
       if (!block || typeof block !== 'object') continue
       if (block.opcode === 'event_whenkeypressed' || block.opcode === 'sensing_keyoptions') {
         const key = normalize(block.fields?.KEY_OPTION?.[0])
-        if (key) out.keys.add(key)
-      } else if (block.opcode === 'sensing_keypressed') {
-        // 1 = メニューをそのまま使っている。それ以外は変数などが入っていて、どのキーか分からない
-        if (block.inputs?.KEY_OPTION?.[0] !== 1) out.unknown = true
+        if (key) keys.add(key)
       }
     }
   }
 }
 
 /** Scratch 2（scripts が入れ子の配列） */
-function scanSb2(node: unknown, out: DetectedKeys) {
+function scanSb2(node: unknown, keys: Set<string>) {
   if (Array.isArray(node)) {
     if (node[0] === 'whenKeyPressed' || node[0] === 'keyPressed:') {
       const key = normalize(node[1])
-      if (key) out.keys.add(key)
-      else out.unknown = true
+      if (key) keys.add(key)
     }
-    for (const child of node) scanSb2(child, out)
+    for (const child of node) scanSb2(child, keys)
   } else if (node && typeof node === 'object') {
-    for (const child of Object.values(node)) scanSb2(child, out)
+    for (const child of Object.values(node)) scanSb2(child, keys)
   }
 }
 
-export function detectKeys(data: ArrayBuffer | Uint8Array): DetectedKeys {
-  const out: DetectedKeys = { keys: new Set(), unknown: false }
+/** 作品が使っているキー。変数で指定しているキーと、中身を読めない古い形式（圧縮ファイル）の分は分からない */
+export function detectKeys(data: ArrayBuffer | Uint8Array): Set<string> {
+  const keys = new Set<string>()
   let project: unknown
   try {
     project = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data))
   } catch {
-    // 古い形式（圧縮ファイルなど）は中身を読めない
-    out.unknown = true
-    return out
+    return keys
   }
   if (project && typeof project === 'object' && Array.isArray((project as { targets?: unknown }).targets)) {
-    scanSb3(project as { targets: unknown[] }, out)
+    scanSb3(project as { targets: unknown[] }, keys)
   } else {
-    scanSb2(project, out)
+    scanSb2(project, keys)
   }
-  return out
+  return keys
 }
 
 /** 「z x 1」「space, enter」のような追加キーの指定を読む */
@@ -122,8 +129,8 @@ function extraOrder(key: string): number {
 /** A〜D に割り当てる時に、先に選ぶキー（アクションによく使われる順） */
 const AB_PREFERRED = ['z', 'x', 'c', 'v', 'a', 'b', 'd', 'enter']
 
-export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layout {
-  const keys = new Set(detected.keys)
+export function buildLayout(detected: Set<string>, opts: PadOptions = {}): Layout {
+  const keys = new Set(detected)
   keys.delete('any')
 
   // 十字キー: 矢印が基本。WASD（左右の a・d と、上下のどちらか）だけを使う作品では WASD を送る
@@ -157,14 +164,16 @@ export function buildLayout(detected: DetectedKeys, opts: PadOptions = {}): Layo
     return next
   })
 
-  const extras = [...new Set([...rest, ...parseExtraKeys(opts.extra ?? '')])]
-    .filter((k) => !used.has(k) && k !== 'space')
+  const extras = rest
+    .filter((k) => !used.has(k))
     .sort((x, y) => extraOrder(x) - extraOrder(y) || (x < y ? -1 : x > y ? 1 : 0))
   return { pad, a, b, c, d, extras }
 }
 
 /** Scratch のキー名を、ブラウザーのキーイベントの形にする */
 export function toDomKey(key: string): { key: string; keyCode: number } {
+  const named = NAMED_KEYS[key]
+  if (named) return { key: named[0], keyCode: named[1] }
   switch (key) {
     case 'space':
       return { key: ' ', keyCode: 32 }

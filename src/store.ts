@@ -77,7 +77,8 @@ const HISTORY_MAX = 30
 
 const DEFAULT_SETTINGS: Settings = { fps60: false, interpolation: false, hqPen: false, vibrate: true, muted: false }
 
-function read<T>(key: string, fallback: T): T {
+/** 端末から読む。無い・壊れている時は fallback */
+export function read<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
     return raw ? (JSON.parse(raw) as T) : fallback
@@ -86,9 +87,11 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown) {
+/** 端末に保存する。null なら消す */
+export function write(key: string, value: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(value))
   } catch {
     // 保存できなくても遊べる
   }

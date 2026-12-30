@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   clearToken,
-  downloadText,
   ensureFolder,
   fetchUserInfo,
-  findFile,
+  forgetIds,
   getAccessToken,
+  hasKnownFolder,
   hasSession,
   restoreStoredToken,
+  setAuthLostHandler,
   setLoginHint,
   setSession,
   signOutDrive,
-  uploadJson,
+  syncJson,
 } from './drive'
-import { needsUserGesture } from './errors'
+import { isNetworkError, needsUserGesture } from './errors'
 import { mergeFavorites, sameFavorites, toggleFavorite, type Favorite, type ProjectRef } from './favorites'
-import { loadProjectConfig, normalizeProjectConfig, saveProjectConfig, type ProjectConfig } from './store'
+import { loadProjectConfig, normalizeProjectConfig, read, saveProjectConfig, write, type ProjectConfig } from './store'
 
 export interface Account {
   /** Google のアカウント ID（次回のログインで、アカウントを選ぶ画面を飛ばすために使う）。以前のバージョンで保存したものには無い */
@@ -28,24 +29,6 @@ const ACCOUNT_KEY = 'scratchplayer:account'
 const FAVORITES_KEY = 'scratchplayer:favorites'
 const FAVORITES_FILE = 'favorites.json'
 const BUTTONS_FILE = 'buttons.json'
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function writeJson(key: string, value: unknown) {
-  try {
-    if (value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // 保存できなくても動かす
-  }
-}
 
 // 起動時の復元は 1 回だけ
 let restoreStarted = false
@@ -60,30 +43,43 @@ export function useGoogleAuth() {
    * ログアウトはせず、前回のアカウントのまま表示し、次に画面をタップした時に取り直す。取り直すまでドライブとは合わせない
    */
   const [needsReauth, setNeedsReauth] = useState(false)
+  /** 取り直しが電波のせいで失敗した回数。変わるたびに、次のタップをもう一度待つ */
+  const [retries, setRetries] = useState(0)
 
   const connect = useCallback(async (restoring: boolean) => {
     setConnecting(true)
     setFailed(false)
     // 前回のアカウントを Google に伝えて、アカウントを選ぶ画面を飛ばす
-    const cached = readJson<Account | null>(ACCOUNT_KEY, null)
+    const cached = read<Account | null>(ACCOUNT_KEY, null)
     setLoginHint(cached?.id ?? null)
     try {
       if (restoring) {
         // 前回のトークンが有効ならそれを使う（サードパーティ Cookie を止めるブラウザでは、無言の再取得が失敗するため）
         if (!restoreStoredToken()) await getAccessToken(false)
+        else if (cached?.id && hasKnownFolder()) {
+          // 作品を切り替えてページを読み直しただけ。アカウントもフォルダーも確かめ済みなので、聞き直さない
+          setAccount(cached)
+          return
+        }
       } else {
         await getAccessToken(true)
+        forgetIds() // 前と違うアカウントが選ばれたかもしれない
       }
       await ensureFolder()
       const info = await fetchUserInfo()
       setSession(true)
-      const next = { id: info.id, name: info.name, avatarUrl: info.picture }
-      writeJson(ACCOUNT_KEY, next)
+      // 名前を取れなかっただけなら、前回の分を使い続ける
+      const next = info ? { id: info.id, name: info.name, avatarUrl: info.picture } : (cached ?? { name: null, avatarUrl: null })
+      write(ACCOUNT_KEY, next)
       setNeedsReauth(false)
       setAccount(next)
     } catch (e) {
       // 電波がないだけなら、ログインを取り消さない（お気に入りは端末の中の分を使う）
-      if (restoring && (e instanceof TypeError || navigator.onLine === false)) return
+      if (hasSession() && (isNetworkError(e) || navigator.onLine === false)) {
+        setRetries((n) => n + 1)
+        setFailed(!restoring)
+        return
+      }
       // トークンが切れていて、操作がないために取り直せなかっただけなら、ログアウトしない。次のタップで取り直す
       if (restoring && cached && needsUserGesture(e)) {
         setNeedsReauth(true)
@@ -108,6 +104,22 @@ export function useGoogleAuth() {
     if (hasSession()) void connect(true)
   }, [connect])
 
+  // 使っている間にトークンが切れて（1 時間ほど）、無言では取り直せなかった時も、次のタップで取り直す
+  useEffect(() => {
+    setAuthLostHandler(() => setNeedsReauth(true))
+    return () => setAuthLostHandler(null)
+  }, [])
+
+  // 電波がなくて復元できなかった時は、つながったら復元する
+  useEffect(() => {
+    if (account) return
+    const onOnline = () => {
+      if (hasSession()) void connect(true)
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [account, connect])
+
   // トークンの取り直しを待っている間は、次に画面をタップした時に取り直す。
   // ポップアップはユーザーの操作の直後にしか開けないので、click（タッチでも操作として扱われる）の中で、await を挟まずに呼ぶ。
   // 許可済みなら Google の画面は開いてすぐ閉じる。
@@ -120,12 +132,12 @@ export function useGoogleAuth() {
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
-  }, [needsReauth, connect])
+  }, [needsReauth, retries, connect])
 
   const login = useCallback(() => void connect(false), [connect])
   const signOut = useCallback(() => {
     signOutDrive()
-    writeJson(ACCOUNT_KEY, null)
+    write(ACCOUNT_KEY, null)
     setLoginHint(null)
     setNeedsReauth(false)
     setAccount(null)
@@ -135,84 +147,82 @@ export function useGoogleAuth() {
 }
 
 /**
- * お気に入り。いつも端末の中に持ち、ログイン中は Google ドライブの ScratchPlayer/favorites.json と合わせる。
- * ログインした時（開いた時）に、ドライブの一覧と突き合わせる。変えるたびにドライブへ保存する。
+ * ドライブと合わせる処理（task）を、1 つずつ順に行う。行っている間に何度頼まれても、終わった後の 1 回にまとめる。
+ * ログインした時（開いた時）と、電波が戻った時にも行う。
  */
-export function useFavorites(loggedIn: boolean) {
-  const [list, setList] = useState<Favorite[]>(() => {
-    const saved = readJson<Favorite[]>(FAVORITES_KEY, [])
-    return Array.isArray(saved) ? mergeFavorites(saved, []) : []
-  })
+function useDriveSync(enabled: boolean, task: () => Promise<void>) {
   /** ドライブと通信している（砂時計を出す） */
   const [syncing, setSyncing] = useState(false)
   const [syncFailed, setSyncFailed] = useState(false)
-  const listRef = useRef(list)
-  const fileId = useRef<string | null>(null)
   const busy = useRef(false)
-  const dirty = useRef(false)
+  const again = useRef(false)
 
-  const apply = useCallback((next: Favorite[]) => {
-    listRef.current = next
-    setList(next)
-    writeJson(FAVORITES_KEY, next)
-  }, [])
-
-  /** 続けて何度も変えても、保存は 1 つずつ順に行う */
-  const run = useCallback(async (task: () => Promise<void>) => {
-    if (busy.current) {
-      dirty.current = true
-      return
-    }
+  const sync = useCallback(async () => {
+    again.current = true
+    if (busy.current) return
     busy.current = true
     setSyncing(true)
     setSyncFailed(false)
     try {
-      await task()
-      while (dirty.current) {
-        dirty.current = false
-        fileId.current = await uploadJson({
-          id: fileId.current,
-          name: FAVORITES_FILE,
-          parentId: await ensureFolder(),
-          value: { version: 1, items: listRef.current },
-        })
+      while (again.current) {
+        again.current = false
+        await task()
       }
     } catch (e) {
-      console.error('[favorites]', e)
+      console.error('[drive]', e)
       setSyncFailed(true)
     } finally {
       busy.current = false
       setSyncing(false)
     }
-  }, [])
+  }, [task])
 
   useEffect(() => {
-    if (!loggedIn) {
-      fileId.current = null
-      return
-    }
-    void run(async () => {
-      const folderId = await ensureFolder()
-      fileId.current = await findFile(folderId, FAVORITES_FILE)
-      let remote: Favorite[] = []
-      if (fileId.current) {
-        const parsed = JSON.parse(await downloadText(fileId.current)) as { items?: Favorite[] }
-        if (Array.isArray(parsed.items)) remote = parsed.items
-      }
-      const merged = mergeFavorites(listRef.current, remote)
-      apply(merged)
-      if (!sameFavorites(merged, remote)) dirty.current = true
-    })
-  }, [loggedIn, run, apply])
+    if (!enabled) return
+    const start = () => void sync()
+    start()
+    window.addEventListener('online', start)
+    return () => window.removeEventListener('online', start)
+  }, [enabled, sync])
+
+  return { sync, syncing, syncFailed }
+}
+
+/**
+ * お気に入り。いつも端末の中に持ち、ログイン中は Google ドライブの ScratchPlayer/favorites.json と合わせる。
+ */
+export function useFavorites(loggedIn: boolean) {
+  const [list, setList] = useState<Favorite[]>(() => {
+    const saved = read<Favorite[]>(FAVORITES_KEY, [])
+    return Array.isArray(saved) ? mergeFavorites(saved, []) : []
+  })
+  const listRef = useRef(list)
+
+  const apply = useCallback((next: Favorite[]) => {
+    listRef.current = next
+    setList(next)
+    write(FAVORITES_KEY, next)
+  }, [])
+
+  const task = useCallback(
+    () =>
+      syncJson(FAVORITES_FILE, (raw) => {
+        const items = (raw as { items?: Favorite[] } | null)?.items
+        const remote = Array.isArray(items) ? items : []
+        const merged = mergeFavorites(listRef.current, remote)
+        if (!sameFavorites(merged, listRef.current)) apply(merged)
+        return sameFavorites(merged, remote) ? null : { version: 1, items: merged }
+      }),
+    [apply],
+  )
+  const { sync, syncing, syncFailed } = useDriveSync(loggedIn, task)
 
   const toggle = useCallback(
     (project: ProjectRef) => {
       apply(toggleFavorite(listRef.current, project, Date.now()))
-      if (!loggedIn) return
-      dirty.current = true
-      if (!busy.current) void run(async () => {})
+      if (loggedIn) void sync()
     },
-    [apply, loggedIn, run],
+    [apply, loggedIn, sync],
   )
 
   return { list, syncing, syncFailed, toggle }
@@ -224,8 +234,6 @@ export function useFavorites(loggedIn: boolean) {
  */
 export function useProjectConfig(id: string | null, loggedIn: boolean) {
   const [config, setConfig] = useState<ProjectConfig>(() => loadProjectConfig(id ?? ''))
-  const [syncing, setSyncing] = useState(false)
-  const [syncFailed, setSyncFailed] = useState(false)
   const ref = useRef(config)
   const timer = useRef<number | undefined>(undefined)
 
@@ -238,62 +246,32 @@ export function useProjectConfig(id: string | null, loggedIn: boolean) {
     [id],
   )
 
-  /** ドライブの一覧を読む（ファイルの ID と、作品ごとの指定） */
-  const readRemote = useCallback(async () => {
-    const folderId = await ensureFolder()
-    const fileId = await findFile(folderId, BUTTONS_FILE)
-    let projects: Record<string, unknown> = {}
-    if (fileId) {
-      const parsed = JSON.parse(await downloadText(fileId)) as { projects?: Record<string, unknown> }
-      if (parsed.projects && typeof parsed.projects === 'object') projects = parsed.projects
-    }
-    return { folderId, fileId, projects }
-  }, [])
-
-  /** ほかの作品の分を消さないよう、読んでから、この作品の分だけ差し替えて書く */
-  const push = useCallback(async () => {
+  const task = useCallback(async () => {
     if (!id) return
-    const { folderId, fileId, projects } = await readRemote()
-    projects[id] = ref.current
-    await uploadJson({ id: fileId, name: BUTTONS_FILE, parentId: folderId, value: { version: 1, projects } })
-  }, [id, readRemote])
-
-  const sync = useCallback(
-    async (task: () => Promise<void>) => {
-      setSyncing(true)
-      setSyncFailed(false)
-      try {
-        await task()
-      } catch (e) {
-        console.error('[buttons]', e)
-        setSyncFailed(true)
-      } finally {
-        setSyncing(false)
-      }
-    },
-    [],
-  )
-
-  // ログインした時（開いた時）に、ドライブの分と突き合わせる
-  useEffect(() => {
-    if (!loggedIn || !id) return
-    void sync(async () => {
-      const { projects } = await readRemote()
-      const remote = projects[id] ? normalizeProjectConfig(projects[id]) : null
-      if (remote && remote.updatedAt > ref.current.updatedAt) apply(remote)
-      else if (ref.current.updatedAt > (remote?.updatedAt ?? 0)) await push()
+    await syncJson(BUTTONS_FILE, (raw) => {
+      const saved = (raw as { projects?: Record<string, unknown> } | null)?.projects
+      const projects = saved && typeof saved === 'object' ? saved : {}
+      const remote = normalizeProjectConfig(projects[id])
+      if (remote.updatedAt > ref.current.updatedAt) apply(remote)
+      // ほかの作品の分はそのまま残し、この作品の分だけ差し替える
+      return ref.current.updatedAt > remote.updatedAt ? { version: 1, projects: { ...projects, [id]: ref.current } } : null
     })
-  }, [loggedIn, id, sync, readRemote, apply, push])
+  }, [id, apply])
+  const enabled = loggedIn && id !== null
+  const { sync, syncing, syncFailed } = useDriveSync(enabled, task)
+
+  // ログアウトしたら、保存の予約も取り消す
+  useEffect(() => () => window.clearTimeout(timer.current), [enabled])
 
   const change = useCallback(
     (next: ProjectConfig) => {
       apply({ ...next, updatedAt: Date.now() })
-      if (!loggedIn || !id) return
+      if (!enabled) return
       // 文字を打つたび・ボタンを動かすたびに保存しないよう、手が止まってから保存する
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => void sync(push), 1500)
+      timer.current = window.setTimeout(() => void sync(), 1500)
     },
-    [apply, loggedIn, id, sync, push],
+    [apply, enabled, sync],
   )
 
   return { config, change, syncing, syncFailed }
