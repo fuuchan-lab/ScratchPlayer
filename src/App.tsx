@@ -560,36 +560,39 @@ export function App({ id }: { id: string | null }) {
             </button>
           </form>
         ) : (
-          <nav className="bottom-nav">
-            <button type="button" className="nav-item" disabled={!loaded} onClick={greenFlag}>
-              <FlagIcon />
-              <span>{t('navStart')}</span>
-            </button>
-            <button type="button" className="nav-item" disabled={!loaded} onClick={stop}>
-              <StopIcon />
-              <span>{t('navStop')}</span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              aria-pressed={!settings.muted}
-              onClick={() => changeSettings({ ...settings, muted: !settings.muted })}
-            >
-              <SpeakerIcon muted={settings.muted} />
-              <span>{settings.muted ? t('navSoundOff') : t('navSoundOn')}</span>
-            </button>
-            <button type="button" className="nav-item" onClick={() => setSheet('favorites')}>
-              <span className="nav-icon-wrap">
-                <HeartIcon filled={currentIsFavorite} />
-                {(favorites.syncing || buttons.syncing) && <span className="nav-busy" />}
-              </span>
-              <span>{t('navFavorites')}</span>
-            </button>
-            <button type="button" className="nav-item" onClick={() => setSheet('settings')}>
-              <GearIcon />
-              <span>{t('navSettings')}</span>
-            </button>
-          </nav>
+          <>
+            <nav className="bottom-nav">
+              <button type="button" className="nav-item" disabled={!loaded} onClick={greenFlag}>
+                <FlagIcon />
+                <span>{t('navStart')}</span>
+              </button>
+              <button type="button" className="nav-item" disabled={!loaded} onClick={stop}>
+                <StopIcon />
+                <span>{t('navStop')}</span>
+              </button>
+              <button
+                type="button"
+                className="nav-item"
+                aria-pressed={!settings.muted}
+                onClick={() => changeSettings({ ...settings, muted: !settings.muted })}
+              >
+                <SpeakerIcon muted={settings.muted} />
+                <span>{settings.muted ? t('navSoundOff') : t('navSoundOn')}</span>
+              </button>
+              <button type="button" className="nav-item" onClick={() => setSheet('favorites')}>
+                <span className="nav-icon-wrap">
+                  <HeartIcon filled={currentIsFavorite} />
+                  {(favorites.syncing || buttons.syncing) && <span className="nav-busy" />}
+                </span>
+                <span>{t('navFavorites')}</span>
+              </button>
+              <button type="button" className="nav-item" onClick={() => setSheet('settings')}>
+                <GearIcon />
+                <span>{t('navSettings')}</span>
+              </button>
+            </nav>
+            <div data-appver />
+          </>
         )}
       </div>
 
