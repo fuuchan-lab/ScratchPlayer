@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { visibleFavorites, type Favorite, type ProjectRef } from '../favorites'
+import { isAndroidApp } from '../adsense'
 import type { Account } from '../hooks'
 import { lang, setLang, t } from '../i18n'
 import { thumbnail, type ProjectMeta } from '../scratch'
+import qrUrl from '../qr.svg'
 import { loadHistory, removeHistory, type ProjectConfig, type Settings } from '../store'
 import { CloseIcon, HeartIcon, Hourglass } from './Icons'
 
@@ -299,6 +301,17 @@ export function SettingsSheet(props: SettingsProps) {
           </button>
         </div>
       </section>
+
+      {/* 有償の Android アプリの中では、無料のウェブ版へ案内しないよう出さない */}
+      {!isAndroidApp() && (
+        <section>
+          <h3>{t('qrTitle')}</h3>
+          <figure className="qr">
+            <img src={qrUrl} alt="QR: scratch.doitmyself.net" width="148" height="148" />
+            <figcaption className="muted">{t('qrHint')}</figcaption>
+          </figure>
+        </section>
+      )}
 
       <section className="about muted">
         <h3>{t('about')}</h3>

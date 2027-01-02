@@ -85,6 +85,8 @@ const ja = {
   done: '完了',
   removeButton: 'このボタンを消す',
   language: '言語',
+  qrTitle: 'QRコード',
+  qrHint: 'スマホのカメラで読み取ると、S-Player が開きます。',
   about: 'このアプリについて',
   disclaimer:
     'S-Player は非公式のプレーヤーです。Scratch は Scratch 財団の商標で、このアプリは Scratch 財団・MIT とは関係ありません。作品の権利はそれぞれの作者にあります。実行には TurboWarp の scaffolding を使っています。',
@@ -179,6 +181,8 @@ const en: typeof ja = {
   done: 'Done',
   removeButton: 'Remove this button',
   language: 'Language',
+  qrTitle: 'QR code',
+  qrHint: 'Scan with a phone camera to open S-Player.',
   about: 'About',
   disclaimer:
     'S-Player is an unofficial player. Scratch is a trademark of the Scratch Foundation; this app is not affiliated with the Scratch Foundation or MIT. Projects belong to their authors. Powered by TurboWarp scaffolding.',

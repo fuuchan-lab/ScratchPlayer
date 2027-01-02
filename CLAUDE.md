@@ -18,6 +18,7 @@
 - ボタンは作品ごとに足せて、場所も動かせる（設定 →「ボタンを追加・移動する」）。端末に保存し、ログイン中はドライブの `buttons.json` と合わせる（`useProjectConfig`）
 - Google ログイン（ほかのアプリと同じ GIS トークン方式、LeadLog と同じ OAuth クライアント）で、お気に入りを利用者のドライブの `ScratchPlayer` フォルダーに保存。ドライブとの通信中は砂時計
 - 広告: メニューバーの上に 320x50 の AdSense。ホワイトリストのアカウント（`src/adsOff.ts`、ハッシュ）と Android アプリ（TWA、有償）の中では出さない。広告ユニットは「S-Player」（`src/adsense.ts` の `ADSENSE_SLOT`。空にすると出ない）。届かない時は枠ごと消す
+- 設定の画面に、サイトを開く QR コード（`src/qr.svg`）を出す。有償の Android アプリの中では出さない
 - 日本語・英語の両対応（`src/i18n.ts`）。プライバシーポリシーは `public/privacy.html`（日英）
 - Android は Play Store で有償アプリとして出す（`android/`、パッケージ net.doitmyself.scratchplayer）
 
