@@ -5,9 +5,9 @@ import { CloseIcon, FlagIcon, GearIcon, GoIcon, HeartIcon, Hourglass, SearchIcon
 import { SearchPanel } from './components/SearchPanel'
 import { FavoritesSheet, InfoSheet, SettingsSheet } from './components/Sheets'
 import { isFavorite, type ProjectRef } from './favorites'
-import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
+import { COMMON_ID, useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
 import { t } from './i18n'
-import { buildLayout, detectKeys, parseExtraKeys, toDomKey } from './keys'
+import { buildLayout, detectKeys, parseExtraKeys, toDomKey, withCommonKeys } from './keys'
 import { createPauser, type Pauser } from './pause'
 import { parseProjectId } from './projectId'
 import {
@@ -94,6 +94,8 @@ export function App({ id }: { id: string | null }) {
   const favorites = useFavorites(driveReady)
   const buttons = useProjectConfig(id, driveReady)
   const { config, change: changeConfig } = buttons
+  /** 全作品共通の A〜D の指定 */
+  const common = useProjectConfig(COMMON_ID, driveReady)
 
   // 読み込み。実行部品はページに 1 つしか置けないので、1 回だけ動かす（別の作品へは、ページを読み直して移る）
   useEffect(() => {
@@ -412,7 +414,7 @@ export function App({ id }: { id: string | null }) {
     if (next && next !== id) open(next)
   }
 
-  const layout = useMemo(() => buildLayout(detected, config), [detected, config])
+  const layout = useMemo(() => buildLayout(detected, withCommonKeys(config, common.config)), [detected, config, common.config])
   const current: ProjectRef | null = useMemo(
     () => (id && meta ? { id, title: meta.title, author: meta.author, image: meta.image } : null),
     [id, meta],
@@ -626,8 +628,10 @@ export function App({ id }: { id: string | null }) {
           config={config}
           auth={auth}
           onSettings={changeSettings}
-          syncing={buttons.syncing}
-          syncFailed={buttons.syncFailed}
+          common={common.config}
+          onCommon={common.change}
+          syncing={buttons.syncing || common.syncing}
+          syncFailed={buttons.syncFailed || common.syncFailed}
           onConfig={changeConfig}
           onEdit={() => {
             setSheet(null)

@@ -29,6 +29,10 @@ const ACCOUNT_KEY = 'scratchplayer:account'
 const FAVORITES_KEY = 'scratchplayer:favorites'
 const FAVORITES_FILE = 'favorites.json'
 const BUTTONS_FILE = 'buttons.json'
+/** 全作品共通の指定を入れる場所。作品の番号にない 0 を使う（前の版のアプリも、知らない番号の分はそのまま残すので消えない） */
+export const COMMON_ID = '0'
+/** buttons.json は、今の作品と共通の指定の両方が書くので、1 つずつ順に合わせる（同時に行うと、ファイルが 2 つできたり、片方が消えたりする） */
+let buttonsQueue: Promise<unknown> = Promise.resolve()
 
 // 起動時の復元は 1 回だけ
 let restoreStarted = false
@@ -253,7 +257,7 @@ export function useProjectConfig(id: string | null, loggedIn: boolean) {
 
   const task = useCallback(async () => {
     if (!id) return
-    await syncJson(BUTTONS_FILE, (raw) => {
+    const run = () => syncJson(BUTTONS_FILE, (raw) => {
       const saved = (raw as { projects?: Record<string, unknown> } | null)?.projects
       const projects = saved && typeof saved === 'object' ? saved : {}
       const remote = normalizeProjectConfig(projects[id])
@@ -262,6 +266,9 @@ export function useProjectConfig(id: string | null, loggedIn: boolean) {
       const merged = mergeProjectConfigs(projects, { ...loadAllProjectConfigs(), [id]: ref.current })
       return merged && { version: 1, projects: merged }
     })
+    const next = buttonsQueue.then(run, run)
+    buttonsQueue = next.catch(() => {})
+    await next
   }, [id, apply])
   const enabled = loggedIn && id !== null
   const { sync, syncing, syncFailed } = useDriveSync(enabled, task)

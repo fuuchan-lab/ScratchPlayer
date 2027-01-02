@@ -58,6 +58,12 @@ function normalize(key: unknown): string | null {
   return KNOWN_NAMES.has(key) ? key : key[0] === ' ' ? 'space' : key[0].toLowerCase()
 }
 
+/** 作品の指定が空（読めない）ボタンには、全作品共通の指定を使う */
+export function withCommonKeys(own: PadOptions, common: PadOptions): PadOptions {
+  const pick = (name: 'keyA' | 'keyB' | 'keyC' | 'keyD') => (parseKeyName(own[name] ?? '') ? own[name] : common[name])
+  return { padMode: own.padMode, keyA: pick('keyA'), keyB: pick('keyB'), keyC: pick('keyC'), keyD: pick('keyD') }
+}
+
 /** Scratch 3（project.json） */
 function scanSb3(project: { targets: unknown[] }, keys: Set<string>) {
   for (const target of project.targets) {

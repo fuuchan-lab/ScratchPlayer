@@ -56,6 +56,19 @@ function TextField(props: { label: string; value: string; placeholder: string; o
   )
 }
 
+const KEY_NAMES = ['keyA', 'keyB', 'keyC', 'keyD'] as const
+
+/** A〜D のキーの入力欄 */
+function KeyFields({ value, placeholder, onChange }: { value: ProjectConfig; placeholder(name: (typeof KEY_NAMES)[number]): string; onChange(next: ProjectConfig): void }) {
+  return (
+    <div className="key-grid">
+      {KEY_NAMES.map((name) => (
+        <TextField key={name} label={t(name)} value={value[name]} placeholder={placeholder(name)} onChange={(v) => onChange({ ...value, [name]: v })} />
+      ))}
+    </div>
+  )
+}
+
 function ProjectRow({ item, removeLabel, onRemove }: { item: ProjectRef; removeLabel: string; onRemove(): void }) {
   return (
     <li>
@@ -212,6 +225,9 @@ interface SettingsProps {
   hasProject: boolean
   settings: Settings
   config: ProjectConfig
+  /** 全作品共通の指定 */
+  common: ProjectConfig
+  onCommon(next: ProjectConfig): void
   auth: AuthProps
   syncing: boolean
   syncFailed: boolean
@@ -223,9 +239,27 @@ interface SettingsProps {
 }
 
 export function SettingsSheet(props: SettingsProps) {
-  const { hasProject, settings, config, auth, syncing, syncFailed, onSettings, onConfig, onEdit, onClose } = props
+  const { hasProject, settings, config, common, onCommon, auth, syncing, syncFailed, onSettings, onConfig, onEdit, onClose } = props
   return (
     <Sheet title={t('settings')} onClose={onClose}>
+      <section>
+        <h3>{t('commonKeys')}</h3>
+        <p className="muted">{t('commonKeysHint')}</p>
+        <KeyFields value={common} placeholder={() => t('keyHint')} onChange={onCommon} />
+        <p className="muted">{t('keyNote')}</p>
+        <p className="muted">{auth.account ? t('buttonsSynced') : t('buttonsLoginHint')}</p>
+        {!hasProject && syncing && (
+          <p className="sync-note">
+            <Hourglass size={20} /> {t('saving')}
+          </p>
+        )}
+        {!hasProject && syncFailed && (
+          <p className="error" role="alert">
+            {t('syncFailed')}
+          </p>
+        )}
+      </section>
+
       {hasProject && (
         <section>
           <h3>{t('buttons')}</h3>
@@ -244,17 +278,7 @@ export function SettingsSheet(props: SettingsProps) {
               </button>
             ))}
           </div>
-          <div className="key-grid">
-            {(['keyA', 'keyB', 'keyC', 'keyD'] as const).map((name) => (
-              <TextField
-                key={name}
-                label={t(name)}
-                value={config[name]}
-                placeholder={t('keyHint')}
-                onChange={(v) => onConfig({ ...config, [name]: v })}
-              />
-            ))}
-          </div>
+          <KeyFields value={config} placeholder={(name) => common[name] || t('keyHint')} onChange={onConfig} />
           <p className="muted">{t('keyNote')}</p>
           <button type="button" className="btn btn-ghost" onClick={onEdit}>
             {t('editButtons')}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildLayout, detectKeys, parseExtraKeys, parseKeyName, toDomKey } from './keys.ts'
+import { buildLayout, detectKeys, parseExtraKeys, parseKeyName, toDomKey, withCommonKeys } from './keys.ts'
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 
@@ -84,4 +84,10 @@ test('ブラウザーのキーへの変換', () => {
   assert.deepEqual(toDomKey('up arrow'), { key: 'ArrowUp', keyCode: 38 })
   assert.deepEqual(toDomKey('shift'), { key: 'Shift', keyCode: 16 })
   assert.deepEqual(toDomKey('page up'), { key: 'PageUp', keyCode: 33 })
+})
+
+test('作品の指定が空か読めないボタンには、全作品共通のキーを使う', () => {
+  const merged = withCommonKeys({ keyA: 'q', keyB: '', keyC: '?' }, { keyA: 'z', keyB: 'x', keyC: 'c', keyD: '' })
+  const layout = buildLayout(new Set(), merged)
+  assert.deepEqual([layout.a, layout.b, layout.c], ['q', 'x', 'c'])
 })
