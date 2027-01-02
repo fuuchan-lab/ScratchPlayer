@@ -16,7 +16,7 @@ import {
 } from './drive'
 import { isNetworkError, needsUserGesture } from './errors'
 import { mergeFavorites, sameFavorites, toggleFavorite, type Favorite, type ProjectRef } from './favorites'
-import { loadProjectConfig, normalizeProjectConfig, read, saveProjectConfig, write, type ProjectConfig } from './store'
+import { loadAllProjectConfigs, loadProjectConfig, mergeProjectConfigs, normalizeProjectConfig, read, saveProjectConfig, write, type ProjectConfig } from './store'
 
 export interface Account {
   /** Google のアカウント ID（次回のログインで、アカウントを選ぶ画面を飛ばすために使う）。以前のバージョンで保存したものには無い */
@@ -188,20 +188,25 @@ function useDriveSync(enabled: boolean, task: () => Promise<void>) {
   return { sync, syncing, syncFailed }
 }
 
+/** 端末に保存してあるお気に入り */
+function storedFavorites(): Favorite[] {
+  const saved = read<Favorite[]>(FAVORITES_KEY, [])
+  return Array.isArray(saved) ? mergeFavorites(saved, []) : []
+}
+
 /**
  * お気に入り。いつも端末の中に持ち、ログイン中は Google ドライブの ScratchPlayer/favorites.json と合わせる。
  */
 export function useFavorites(loggedIn: boolean) {
-  const [list, setList] = useState<Favorite[]>(() => {
-    const saved = read<Favorite[]>(FAVORITES_KEY, [])
-    return Array.isArray(saved) ? mergeFavorites(saved, []) : []
-  })
+  const [list, setList] = useState<Favorite[]>(storedFavorites)
   const listRef = useRef(list)
 
   const apply = useCallback((next: Favorite[]) => {
-    listRef.current = next
-    setList(next)
-    write(FAVORITES_KEY, next)
+    // 別のタブや、「戻る」で戻る前の画面で入れた分を消さないよう、いつも端末に保存してある分と合わせてから書く
+    const merged = mergeFavorites(next, storedFavorites())
+    listRef.current = merged
+    setList(merged)
+    write(FAVORITES_KEY, merged)
   }, [])
 
   const task = useCallback(
@@ -209,7 +214,7 @@ export function useFavorites(loggedIn: boolean) {
       syncJson(FAVORITES_FILE, (raw) => {
         const items = (raw as { items?: Favorite[] } | null)?.items
         const remote = Array.isArray(items) ? items : []
-        const merged = mergeFavorites(listRef.current, remote)
+        const merged = mergeFavorites(mergeFavorites(listRef.current, storedFavorites()), remote)
         if (!sameFavorites(merged, listRef.current)) apply(merged)
         return sameFavorites(merged, remote) ? null : { version: 1, items: merged }
       }),
@@ -253,8 +258,9 @@ export function useProjectConfig(id: string | null, loggedIn: boolean) {
       const projects = saved && typeof saved === 'object' ? saved : {}
       const remote = normalizeProjectConfig(projects[id])
       if (remote.updatedAt > ref.current.updatedAt) apply(remote)
-      // ほかの作品の分はそのまま残し、この作品の分だけ差し替える
-      return ref.current.updatedAt > remote.updatedAt ? { version: 1, projects: { ...projects, [id]: ref.current } } : null
+      // ほかの端末の分はそのまま残し、この端末のほうが新しい作品の分だけ差し替える
+      const merged = mergeProjectConfigs(projects, { ...loadAllProjectConfigs(), [id]: ref.current })
+      return merged && { version: 1, projects: merged }
     })
   }, [id, apply])
   const enabled = loggedIn && id !== null

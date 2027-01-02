@@ -233,10 +233,18 @@ async function findOldest(query: string): Promise<string | null> {
   return files && files.length > 0 ? files[0].id : null
 }
 
+/** アプリ用フォルダーを探している（作っている）最中の処理。お気に入りとボタンの同期が重なっても、フォルダーを 2 つ作らないように 1 回にまとめる */
+let findingFolder: Promise<string> | null = null
+
 /** アプリ用フォルダー（ScratchPlayer）の ID を返す。なければ作る */
 export async function ensureFolder(): Promise<string> {
   const known = readIds()[FOLDER]
   if (known) return known
+  findingFolder ??= findOrCreateFolder().finally(() => (findingFolder = null))
+  return findingFolder
+}
+
+async function findOrCreateFolder(): Promise<string> {
   const found = await findOldest(
     `name='${escapeQuery(driveConfig.folderName)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
   )
@@ -271,8 +279,7 @@ async function uploadJson(params: { id: string | null; name: string; parentId: s
   return ((await res.json()) as { id: string }).id
 }
 
-async function syncOnce(name: string, merge: (remote: unknown) => unknown) {
-  const parentId = await ensureFolder()
+async function syncOnce(name: string, parentId: string, merge: (remote: unknown) => unknown) {
   const id = readIds()[name] ?? (await findOldest(`name='${escapeQuery(name)}' and '${parentId}' in parents and trashed=false`))
   let remote: unknown = null
   if (id) {
@@ -289,13 +296,15 @@ async function syncOnce(name: string, merge: (remote: unknown) => unknown) {
  * merge には、ドライブの中身（まだ無ければ null）を渡す。書く中身を返す。書かなくてよければ null を返す。
  */
 export async function syncJson(name: string, merge: (remote: unknown) => unknown): Promise<void> {
+  const parentId = await ensureFolder()
   try {
-    await syncOnce(name, merge)
+    await syncOnce(name, parentId, merge)
   } catch (e) {
     // 覚えていたファイルやフォルダーが、ドライブから消されていた。探し直して、もう 1 度だけ行う
     if (!(e instanceof DriveError && e.status === 404)) throw e
-    forgetIds()
-    await syncOnce(name, merge)
+    // もう片方の同期が先に探し直していたら、その結果を使う（忘れると、作ったばかりのフォルダーをもう 1 つ作ることがある）
+    if (readIds()[FOLDER] === parentId) forgetIds()
+    await syncOnce(name, await ensureFolder(), merge)
   }
 }
 

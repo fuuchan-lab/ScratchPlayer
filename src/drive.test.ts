@@ -73,6 +73,18 @@ test('覚えていたファイルが消されていたら、探し直して作�
   assert.equal(writes().at(-1)?.url.includes('upload'), true)
 })
 
+test('フォルダーごと消されていた時に 2 つの同期が重なっても、フォルダーは 1 つだけ作る', async () => {
+  drive((_, url) => (isSearch(url) ? { body: { files: [{ id: 'old' }] } } : {}))
+  await syncJson('a.json', () => null)
+  await syncJson('b.json', () => null)
+  drive((method, url) => {
+    if (url.includes('/old')) return { status: 404 }
+    return { body: isSearch(url) ? { files: [] } : { id: method === 'POST' ? 'new' : '' } }
+  })
+  await Promise.all([syncJson('a.json', () => ({ n: 1 })), syncJson('b.json', () => ({ n: 1 }))])
+  assert.equal(writes().filter((c) => !c.url.includes('/upload/')).length, 1)
+})
+
 test('トークンが切れて取り直せない時は、取り直し待ちを 1 度だけのポップアップで知らせる', async () => {
   let popups = 0
   let lost = 0

@@ -124,6 +124,29 @@ export function loadProjectConfig(id: string): ProjectConfig {
   return normalizeProjectConfig(read<unknown>(`scratchplayer:proj:${id}`, null))
 }
 
+/** この端末にある、すべての作品のボタンの指定 */
+export function loadAllProjectConfigs(): Record<string, ProjectConfig> {
+  const all: Record<string, ProjectConfig> = {}
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const id = localStorage.key(i)?.match(/^scratchplayer:proj:(\d+)$/)?.[1]
+      if (id) all[id] = loadProjectConfig(id)
+    }
+  } catch {
+    // 読めない時は、今の作品の分だけを合わせる
+  }
+  return all
+}
+
+/**
+ * ドライブの分（projects）に、この端末のほうが新しい作品の分を足したものを返す。足すものがなければ null。
+ * 今の作品だけを送ると、ログインする前・電波がない時・別の作品へ移る直前に変えた分が、その作品をもう 1 度開くまで端末にだけ残る
+ */
+export function mergeProjectConfigs(projects: Record<string, unknown>, local: Record<string, ProjectConfig>): Record<string, unknown> | null {
+  const newer = Object.entries(local).filter(([id, c]) => c.updatedAt > normalizeProjectConfig(projects[id]).updatedAt)
+  return newer.length > 0 ? { ...projects, ...Object.fromEntries(newer) } : null
+}
+
 export function saveProjectConfig(id: string, config: ProjectConfig) {
   write(`scratchplayer:proj:${id}`, config)
 }
