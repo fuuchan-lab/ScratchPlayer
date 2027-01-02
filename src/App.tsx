@@ -8,10 +8,12 @@ import { isFavorite, type ProjectRef } from './favorites'
 import { useFavorites, useGoogleAuth, useProjectConfig } from './hooks'
 import { t } from './i18n'
 import { buildLayout, detectKeys, parseExtraKeys, toDomKey } from './keys'
+import { createPauser, type Pauser } from './pause'
 import { parseProjectId } from './projectId'
 import {
   addScratchAssets,
   limitResolution,
+  releaseProjectLoad,
   startProjectLoad,
   NotFoundError,
   type ProjectMeta,
@@ -56,11 +58,13 @@ function applySettings(scaffolding: ScaffoldingInstance, settings: Settings) {
 export function App({ id }: { id: string | null }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const engine = useRef<ScaffoldingInstance | null>(null)
+  const pauser = useRef<Pauser | null>(null)
   const started = useRef(false)
   /** 実行部品が最後に 1 コマ進んだ時刻 */
   const stepAt = useRef(0)
   const everStarted = useRef(false)
   const watchRef = useRef<() => void>(() => {})
+  const watchTimer = useRef<number | undefined>(undefined)
   /** 遊んでいる最中か（スタートからストップまで） */
   const [playing, setPlaying] = useState(false)
   const [phase, setPhase] = useState<Phase>(id ? { name: 'loading', message: t('loadingEngine') } : { name: 'idle' })
@@ -106,6 +110,7 @@ export function App({ id }: { id: string | null }) {
 
         setPhase({ name: 'loading', message: t('loadingProject') })
         const [engineModule, data] = await Promise.all([load.engine, load.data])
+        releaseProjectLoad(id)
         setDetected(detectKeys(data))
 
         const scaffolding = new engineModule.Scaffolding()
@@ -136,6 +141,7 @@ export function App({ id }: { id: string | null }) {
         scaffolding.vm.runtime.on('AFTER_EXECUTE', () => {
           stepAt.current = performance.now()
         })
+        pauser.current = createPauser(scaffolding)
         engine.current = scaffolding
 
         await scaffolding.loadProject(data)
@@ -175,10 +181,14 @@ export function App({ id }: { id: string | null }) {
     const onShow = () => {
       if (document.visibilityState !== 'visible') {
         hiddenAt ??= Date.now()
+        // 見ていない間は、実行・描画・音を止める。戻ったら続きから動かす
+        window.clearTimeout(watchTimer.current)
+        pauser.current?.pause()
         return
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt
       hiddenAt = null
+      pauser.current?.resume()
       if (lost || away >= LONG_AWAY_MS) reloadOnce()
       else if (away > 0) watchRef.current()
     }
@@ -251,7 +261,8 @@ export function App({ id }: { id: string | null }) {
   const watch = () => {
     if (!everStarted.current) return
     const at = performance.now()
-    window.setTimeout(() => {
+    window.clearTimeout(watchTimer.current)
+    watchTimer.current = window.setTimeout(() => {
       if (document.visibilityState === 'visible' && stepAt.current < at) reloadOnce()
     }, 1500)
   }

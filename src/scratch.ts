@@ -3,11 +3,13 @@
  * scaffolding は public/vendor に置いたビルド済みファイルを <script> で読み、window.Scaffolding として使う。
  */
 
+import type { PausableEngine } from './pause'
+
 export interface ScratchVM {
   postIOData(device: string, data: Record<string, unknown>): void
   setFramerate?(fps: number): void
   setInterpolation?(on: boolean): void
-  runtime: { on(event: string, fn: (...args: number[]) => void): void }
+  runtime: PausableEngine['vm']['runtime'] & { on(event: string, fn: (...args: number[]) => void): void }
 }
 
 export interface ScaffoldingInstance extends EventTarget {
@@ -115,6 +117,11 @@ export function startProjectLoad(id: string): ProjectLoad {
     loads.set(id, load)
   }
   return load
+}
+
+/** 読み込みが済んだら、控えを手放す（作品のデータは何十 MB にもなることがある。実行部品は自分で写しを持つ） */
+export function releaseProjectLoad(id: string) {
+  loads.delete(id)
 }
 
 /**
